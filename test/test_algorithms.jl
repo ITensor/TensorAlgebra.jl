@@ -119,6 +119,17 @@ end
     @test split.temporaries.count == 3
     @test split.outputs.count == 1
 
+    # `temporary` puts the output with the temporaries.
+    split = SplitAllocator()
+    c2_alg = TA.contractalign(
+        (:m, :i, :k, :l), a, (:i, :j, :k), a2, (:l, :j, :m);
+        alg = MatricizeContract(; allocator = TA.temporary(split))
+    )
+    @test c2_alg ≈ permutedims(c2, (4, 1, 2, 3))
+    @test split.temporaries.count == 4
+    @test split.outputs.count == 0
+    @test TA.temporary(TA.temporary(split)) ≡ TA.temporary(split)
+
     buffer = BufferAllocator()
     alg = MatricizeContract(; allocator = buffer)
     for _ in 1:2
@@ -136,4 +147,32 @@ end
     @test buffer.offset == sizeof(m)
     TA.allocator_reset!(buffer, checkpoint)
     @test buffer.offset == 0
+
+    # An out-of-place result comes from `output_allocator`, unless it is marked `temporary`.
+    m = randn(12, 5)
+    results = (
+        () -> TA.matricize(a, (2,), (3, 1); allocator = buffer),
+        () -> TA.permutedims(a, (3, 1, 2); allocator = buffer),
+        () -> TA.unmatricizecopy(m, axes(a)[1:2], axes(a)[3:3]; allocator = buffer),
+    )
+    for f in results
+        b = f()
+        @test UInt(pointer(b)) ≠ UInt(pointer(buffer.buffer))
+        @test buffer.offset == 0
+    end
+    results_temporary = (
+        () -> TA.matricize(a, (2,), (3, 1); allocator = TA.temporary(buffer)),
+        () -> TA.permutedims(a, (3, 1, 2); allocator = TA.temporary(buffer)),
+        () -> TA.unmatricizecopy(
+            m, axes(a)[1:2], axes(a)[3:3]; allocator = TA.temporary(buffer)
+        ),
+    )
+    for f in results_temporary
+        checkpoint = TA.allocator_checkpoint!(TA.temporary(buffer))
+        b = f()
+        @test UInt(pointer(b)) == UInt(pointer(buffer.buffer))
+        @test buffer.offset == sizeof(b)
+        TA.allocator_reset!(TA.temporary(buffer), checkpoint)
+        @test buffer.offset == 0
+    end
 end

@@ -103,7 +103,7 @@ function _contractpermconjadd_matricized!(
         isconj2::Bool, a2, perm2_codomain, perm2_domain,
         α::Number, β::Number
     )
-    kwargs = (; alg = algorithm.permute_alg, allocator = allocator(algorithm))
+    kwargs = (; alg = algorithm.permute_alg, allocator = temporary(allocator(algorithm)))
     a1_mat = matricizeconj(isconj1, a1, perm1_codomain, perm1_domain; kwargs...)
     a2_mat = matricizeconj(isconj2, a2, perm2_codomain, perm2_domain; kwargs...)
     if isidentitybiperm(perm_dest_codomain, perm_dest_domain) &&
