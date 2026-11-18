@@ -4,8 +4,9 @@ using MatrixAlgebraKit: MatrixAlgebraKit
 # The new bond axis is the last axis of a codomain factor and the first axis of a domain factor.
 # It is un-dualized with `conj` when it lands on the domain side, the `unmatricize` convention.
 
-# `unmatricize_factors(f, F, axes_codomain, axes_domain; alg)` unfolds the matrix-level factors
-# `F` of `f` onto the split axes (in the `unmatricize` convention, domain axes un-dualized).
+# `unmatricize_factors(f, F, axes_codomain, axes_domain; alg, allocator)` unfolds the
+# matrix-level factors `F` of `f` onto the split axes (in the `unmatricize` convention, domain axes
+# un-dualized).
 #
 # The matrix-level factorizations overwrite their input, so they are given an owned matricization.
 # It is released back to the allocator right after the factorization, which is safe since
@@ -25,9 +26,12 @@ for f in (
             )
             ndims(A) == length(perm_codomain) + length(perm_domain) ||
                 throw(ArgumentError("Invalid bipermutation"))
-            # The input of `project_hermitian!` is its output, so it must outlive the reset.
-            $(f === :project_hermitian && :(allocator = DefaultAllocator()))
-            checkpoint = allocator_checkpoint!(allocator)
+            # `project_hermitian!` writes its result into its input, so that input copy is a
+            # result rather than a temporary, and there is nothing to release.
+            input_allocator =
+                $(f === :project_hermitian ? :allocator : :(temporary(allocator)))
+            temporaries = $(f === :project_hermitian ? :(DefaultAllocator()) : :allocator)
+            checkpoint = allocator_checkpoint!(temporaries)
             A_mat =
             if isoutputview(matricizeconj, false, A, perm_codomain, perm_domain)
                 A_shared = matricizeconjview(false, A, perm_codomain, perm_domain)
@@ -35,7 +39,7 @@ for f in (
             else
                 A_gather = matricizeconjcopy(
                     false, A, perm_codomain, perm_domain; alg = permute_alg,
-                    allocator
+                    allocator = input_allocator
                 )
                 if eltype(A_gather) === float(eltype(A_gather))
                     A_gather
@@ -44,12 +48,14 @@ for f in (
                 end
             end
             F = MatrixAlgebraKit.$(Symbol(f, :!))(A_mat; kwargs...)
-            allocator_reset!(allocator, checkpoint)
+            allocator_reset!(temporaries, checkpoint)
             axes_codomain, axes_domain = bipartition_axes(
                 map(i -> axes(A, i), (perm_codomain..., perm_domain...)),
                 Val(length(perm_codomain))
             )
-            return unmatricize_factors($f, F, axes_codomain, axes_domain; alg = permute_alg)
+            return unmatricize_factors(
+                $f, F, axes_codomain, axes_domain; alg = permute_alg, allocator
+            )
         end
     end
 end
@@ -65,14 +71,19 @@ for f in (
                 kwargs...
             )
             checkpoint = allocator_checkpoint!(allocator)
-            A_mat = matricize(A, perm_codomain, perm_domain; alg = permute_alg, allocator)
+            A_mat = matricize(
+                A, perm_codomain, perm_domain; alg = permute_alg,
+                allocator = temporary(allocator)
+            )
             F = MatrixAlgebra.$f(A_mat; kwargs...)
             allocator_reset!(allocator, checkpoint)
             axes_codomain, axes_domain = bipartition_axes(
                 map(i -> axes(A, i), (perm_codomain..., perm_domain...)),
                 Val(length(perm_codomain))
             )
-            return unmatricize_factors($f, F, axes_codomain, axes_domain; alg = permute_alg)
+            return unmatricize_factors(
+                $f, F, axes_codomain, axes_domain; alg = permute_alg, allocator
+            )
         end
     end
 end
@@ -161,7 +172,8 @@ partition is specified either via labels or directly through a bi-permutation.
 
   - `positive::Bool=false`: specify if the diagonal of `R` should be positive, leading to a unique decomposition.
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
   - Other keywords are passed on directly to MatrixAlgebraKit.
 
 See also `MatrixAlgebraKit.qr_compact!`.
@@ -181,7 +193,8 @@ partition is specified either via labels or directly through a bi-permutation.
 
   - `positive::Bool=false`: specify if the diagonal of `R` should be positive, leading to a unique decomposition.
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
   - Other keywords are passed on directly to MatrixAlgebraKit.
 
 See also `MatrixAlgebraKit.qr_full!`.
@@ -201,7 +214,8 @@ partition is specified either via labels or directly through a bi-permutation.
 
   - `positive::Bool=false`: specify if the diagonal of `L` should be positive, leading to a unique decomposition.
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
   - Other keywords are passed on directly to MatrixAlgebraKit.
 
 See also `MatrixAlgebraKit.lq_compact!`.
@@ -221,7 +235,8 @@ partition is specified either via labels or directly through a bi-permutation.
 
   - `positive::Bool=false`: specify if the diagonal of `L` should be positive, leading to a unique decomposition.
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
   - Other keywords are passed on directly to MatrixAlgebraKit.
 
 See also `MatrixAlgebraKit.lq_full!`.
@@ -240,7 +255,8 @@ their labels or directly through a bi-permutation.
 ## Keyword arguments
 
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
   - Other keywords are passed on directly to MatrixAlgebraKit.
 
 See also `MatrixAlgebraKit.left_polar!`.
@@ -259,7 +275,8 @@ their labels or directly through a bi-permutation.
 ## Keyword arguments
 
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
   - Other keywords are passed on directly to MatrixAlgebraKit.
 
 See also `MatrixAlgebraKit.right_polar!`.
@@ -278,7 +295,8 @@ their labels or directly through a bi-permutation.
 ## Keyword arguments
 
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
   - Other keywords are passed on directly to MatrixAlgebraKit.
 
 See also `MatrixAlgebraKit.left_orth!`.
@@ -297,7 +315,8 @@ their labels or directly through a bi-permutation.
 ## Keyword arguments
 
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
   - Other keywords are passed on directly to MatrixAlgebraKit.
 
 See also `MatrixAlgebraKit.right_orth!`.
@@ -359,7 +378,8 @@ The partition is specified either via labels or directly through a bi-permutatio
 ## Keyword arguments
 
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
   - Other keywords are passed on directly to MatrixAlgebraKit.
 
 See also `MatrixAlgebraKit.svd_compact!`.
@@ -378,7 +398,8 @@ The partition is specified either via labels or directly through a bi-permutatio
 ## Keyword arguments
 
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
   - Other keywords are passed on directly to MatrixAlgebraKit.
 
 See also `MatrixAlgebraKit.svd_full!`.
@@ -399,7 +420,8 @@ truncation error `ϵ`, the 2-norm of the discarded singular values.
 
   - `trunc`: truncation strategy, passed on to `MatrixAlgebraKit.svd_trunc`.
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
   - Other keywords are passed on directly to MatrixAlgebraKit.
 
 # Examples
@@ -436,7 +458,8 @@ via labels or directly through a bi-permutation. The output is a vector of singu
 ## Keyword arguments
 
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
   - Other keywords are passed on directly to MatrixAlgebraKit.
 
 See also `MatrixAlgebraKit.svd_vals!`.
@@ -455,7 +478,8 @@ either via labels or directly through a bi-permutation.
 ## Keyword arguments
 
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
   - Other keywords are passed on directly to MatrixAlgebraKit.
 
 See also `MatrixAlgebraKit.eigh_full!`.
@@ -475,7 +499,8 @@ through a bi-permutation.
 ## Keyword arguments
 
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
   - Other keywords are passed on directly to MatrixAlgebraKit.
 
 See also `MatrixAlgebraKit.eig_full!`.
@@ -493,7 +518,8 @@ eigenvalues selected by the `trunc` strategy.
 ## Keyword arguments
 
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
   - Other keywords are passed on directly to MatrixAlgebraKit.
 
 See also `MatrixAlgebraKit.eigh_trunc!`.
@@ -511,7 +537,8 @@ eigenvalues selected by the `trunc` strategy.
 ## Keyword arguments
 
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
   - Other keywords are passed on directly to MatrixAlgebraKit.
 
 See also `MatrixAlgebraKit.eig_trunc!`.
@@ -529,7 +556,8 @@ map from the domain to the codomain dimensions. The output is a vector of eigenv
 ## Keyword arguments
 
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
   - Other keywords are passed on directly to MatrixAlgebraKit.
 
 See also `MatrixAlgebraKit.eigh_vals!`.
@@ -548,7 +576,8 @@ vector of eigenvalues with `<:Complex` `eltype`.
 ## Keyword arguments
 
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
   - Other keywords are passed on directly to MatrixAlgebraKit.
 
 See also `MatrixAlgebraKit.eig_vals!`.
@@ -573,7 +602,8 @@ The output satisfies `N' * A ≈ 0` and `N' * N ≈ I`.
     The options are `:qr`, `:qrpos` and `:svd`. The former two require `0 == atol == rtol`.
     The default is `:qrpos` if `atol == rtol == 0`, and `:svd` otherwise.
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
 """
 left_null
 
@@ -606,7 +636,8 @@ The output satisfies `A * Nᴴ' ≈ 0` and `Nᴴ * Nᴴ' ≈ I`.
     The options are `:lq`, `:lqpos` and `:svd`. The former two require `0 == atol == rtol`.
     The default is `:lqpos` if `atol == rtol == 0`, and `:svd` otherwise.
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
 """
 right_null
 
@@ -643,7 +674,8 @@ up to numerical noise.
 
   - `alg`: forwarded to `MatrixAlgebraKit.eigh_full`.
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
 
 $(MatrixAlgebra._clamp_kwargs_doc("A"))
 
@@ -668,7 +700,8 @@ first if it is Hermitian only up to numerical noise.
 
   - `alg`: forwarded to `MatrixAlgebraKit.eigh_full`.
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
 
 $(MatrixAlgebra._clamp_kwargs_doc("A"))
 
@@ -734,7 +767,8 @@ domain axes as `A`.
 
   - `alg`: forwarded to `MatrixAlgebraKit.eigh_full`.
   - `permute_alg`, `allocator`: the [`PermuteAlgorithm`](@ref) and the allocator used to
-    matricize `A`.
+    matricize `A`. The results come from
+    [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
 
 $(MatrixAlgebra._clamp_kwargs_doc("A"))
 
