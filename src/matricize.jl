@@ -36,8 +36,9 @@ end
 
 Return `permutedims(src, (perm_codomain..., perm_domain...))` in new storage, split into the
 codomain `perm_codomain` and the domain `perm_domain`, with `src` conjugated when `isconj` is
-`true`. `alg` is the [`PermuteAlgorithm`](@ref) and `allocator` provides the new storage. Array
-types customize the output by overloading
+`true`. `alg` is the [`PermuteAlgorithm`](@ref), and the new storage comes from
+[`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator). Array types
+customize the output by overloading
 `allocate_output(bipermutedimsconj, isconj, src, perm_codomain, perm_domain; allocator)`.
 
 See also [`bipermutedimsop`](@ref).
@@ -53,7 +54,8 @@ function _bipermutedimsconj(
     # it cannot catch an invalid one.
     check_biperm(src, perm_codomain, perm_domain)
     dest = allocate_output(
-        bipermutedimsconj, isconj, src, perm_codomain, perm_domain; allocator
+        bipermutedimsconj, isconj, src, perm_codomain, perm_domain;
+        allocator = output_allocator(allocator)
     )
     return bipermutedimsconjadd!(
         dest, isconj, src, perm_codomain, perm_domain, true, false; kwargs...
@@ -91,8 +93,9 @@ end
     allocate_output(f, args...; allocator = TensorAlgebra.DefaultAllocator())
 
 Allocate the destination that `f` writes its result into when called with `args`, with its
-storage from `allocator` through [`similar_map`](@ref). Array types overload it to choose the
-type of the output. Algorithms pass their [`TensorAlgebra.allocator`](@ref) for temporaries.
+storage from exactly `allocator` through [`similar_map`](@ref). Array types overload it to
+choose the type of the output. Algorithms pass their [`TensorAlgebra.allocator`](@ref) for
+temporaries.
 """
 function allocate_output end
 
@@ -154,8 +157,9 @@ end
                   allocator = TensorAlgebra.DefaultAllocator()) -> m
 
 Matricize `a`, conjugated when `isconj` is `true`, with the dimensions `perm_codomain` as rows
-and `perm_domain` as columns. When it copies, `alg` is the [`PermuteAlgorithm`](@ref) and
-`allocator` provides the new storage.
+and `perm_domain` as columns. When it copies, `alg` is the [`PermuteAlgorithm`](@ref), and the
+new storage comes from
+[`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
 
 See also [`matricizeop`](@ref), [`matricizeconjview`](@ref), [`matricizeconj!`](@ref).
 """
@@ -200,8 +204,9 @@ end
     matricizeconjcopy(isconj::Bool, a, perm_codomain, perm_domain; alg = nothing,
                       allocator = TensorAlgebra.DefaultAllocator()) -> m
 
-Matricize `a`, conjugated when `isconj` is `true`, into new storage that the caller owns. Array
-types customize it through [`allocate_output`](@ref) and [`matricizeconj!`](@ref).
+Matricize `a`, conjugated when `isconj` is `true`, into new storage that the caller owns, from
+[`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator). Array types
+customize it through [`allocate_output`](@ref) and [`matricizeconj!`](@ref).
 
 See also [`matricizeopcopy`](@ref).
 """
@@ -213,7 +218,10 @@ function _matricizeconjcopy(
         allocator = DefaultAllocator(), kwargs...
     )
     check_biperm(a, perm_codomain, perm_domain)
-    dest = allocate_output(matricizeconj, isconj, a, perm_codomain, perm_domain; allocator)
+    dest = allocate_output(
+        matricizeconj, isconj, a, perm_codomain, perm_domain;
+        allocator = output_allocator(allocator)
+    )
     return matricizeconj!(dest, isconj, a, perm_codomain, perm_domain; kwargs...)
 end
 
@@ -310,13 +318,18 @@ end
     unmatricizecopy(m, axes_codomain, axes_domain; alg = nothing,
                     allocator = TensorAlgebra.DefaultAllocator()) -> a
 
-Unfold the matrix `m` like [`unmatricize`](@ref), into new storage from `allocator`. Array
-types customize it through `allocate_output(unmatricize, m, axes_codomain, axes_domain; allocator)` and [`unmatricizeadd!`](@ref).
+Unfold the matrix `m` like [`unmatricize`](@ref), into new storage from
+[`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator). Array types
+customize it through `allocate_output(unmatricize, m, axes_codomain, axes_domain; allocator)`
+and [`unmatricizeadd!`](@ref).
 """
 function unmatricizecopy(
         m, axes_codomain, axes_domain; allocator = DefaultAllocator(), kwargs...
     )
-    a = allocate_output(unmatricize, m, axes_codomain, axes_domain; allocator)
+    a = allocate_output(
+        unmatricize, m, axes_codomain, axes_domain;
+        allocator = output_allocator(allocator)
+    )
     return unmatricize!(a, m, Val(length(axes_codomain)); kwargs...)
 end
 
