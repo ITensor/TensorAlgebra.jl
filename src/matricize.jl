@@ -133,7 +133,7 @@ end
 
 Matricize `op.(a)`, fusing the codomain dimensions `perm_codomain` into rows and the domain
 dimensions `perm_domain` into columns. `op` is `identity` or `conj`. The result may share
-`a`'s memory, so treat it as read-only.
+`a`'s memory.
 
 See also [`matricizeconj`](@ref) and [`unmatricize`](@ref).
 """
@@ -145,8 +145,7 @@ end
     matricizeconj(isconj::Bool, a, perm_codomain, perm_domain) -> m
 
 Matricize `op.(a)`, where `op = isconj ? conj : identity`, with the dimensions
-`perm_codomain` as rows and `perm_domain` as columns. The result may share `a`'s memory, so
-treat it as read-only.
+`perm_codomain` as rows and `perm_domain` as columns. The result may share `a`'s memory.
 
 See also [`matricizeop`](@ref), [`matricizeconjview`](@ref), [`matricizeconj!`](@ref).
 """
