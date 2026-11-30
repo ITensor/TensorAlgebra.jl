@@ -439,7 +439,8 @@ end
 end
 
 # At the swapped split the matricization is a lazy `transpose`, or an `adjoint` for a lazily
-# conjugated input, which the read-only tier hands straight to the matrix-level function.
+# conjugated input, which `sqrth_safe` and `invsqrth_safe` pass straight to the matrix-level
+# function, since they do not mutate it.
 @testset "Swapped split, lazy transpose and adjoint ($T)" for T in elts
     X = randn(T, 6, 6)
     H = X * X'

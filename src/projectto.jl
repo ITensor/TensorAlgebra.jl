@@ -101,7 +101,7 @@ end
     unproject(a, ndims_codomain::Val) -> raw
 
 Inverse of [`project`](@ref): recover the dense array that `project` maps to `a`, given the
-codomain/domain split `ndims_codomain` as a `Val`, so that
+codomain rank `ndims_codomain` as a `Val`. It satisfies
 
     unproject(project(raw, axes_codomain, axes_domain), Val(length(axes_codomain))) ≈ raw
 """

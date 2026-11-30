@@ -43,8 +43,8 @@ function bipermutedimsconjadd! end
 """
     check_input(f, args...)
 
-Throw an error if `args` are not valid arguments to `f`. An array type's own method of `f` can
-call it to validate its arguments.
+Throw an error if `args` are not valid arguments to `f`. Methods of `f` call it to validate
+their arguments.
 """
 function check_input end
 
@@ -65,7 +65,7 @@ end
     bipermutedimsconjadd!(dest, isconj::Bool, src, perm_codomain, perm_domain, α, β) -> dest
 
 `dest = β * dest + α * permutedims(src, (perm_codomain..., perm_domain...))`, with `src`
-conjugated when `isconj` is `true`. Array types overload this function to customize it.
+conjugated when `isconj` is `true`. Overload this to customize permuting.
 
 See also [`bipermutedimsopadd!`](@ref).
 """
@@ -202,7 +202,7 @@ function bipermutedimsadd!(dest, src, perm_codomain, perm_domain, α::Number, β
 end
 
 # ---------------------------------------------------------------------------- #
-# permutedims*add! — flat or split permutation
+# permutedims*add! with a flat or split permutation
 # ---------------------------------------------------------------------------- #
 
 """
@@ -272,7 +272,7 @@ end
 add!(dest, src) = scaleadd!(dest, src, true, true)
 
 # ---------------------------------------------------------------------------- #
-# permutedims — out-of-place, optional bipartition
+# permutedims, out-of-place with an optional bipartition
 # ---------------------------------------------------------------------------- #
 
 """

@@ -11,13 +11,13 @@ using PrecompileTools: @compile_workload, @setup_workload
             for N in 1:6
                 permutedims(ones(T, ntuple(Returns(2), N)), reverse(ntuple(identity, N)))
             end
-            b = ones(T, (2, 2, 2, 2))
             # The matrix products a contraction reaches, depending on the operand layouts.
             m = ones(T, (2, 2))
             for m1 in (m, adjoint(m), transpose(m)), m2 in (m, adjoint(m), transpose(m))
                 mul!(similar(m), m1, m2, true, false)
                 m1 * m2
             end
+            b = ones(T, (2, 2, 2, 2))
             perm1, perm2 = (2, 1), (4, 3)
             matricize(b, perm1, perm2)
             svd_compact(b, perm1, perm2)

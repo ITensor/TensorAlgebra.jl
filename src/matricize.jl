@@ -22,21 +22,24 @@ trivialrange(::Type{<:AbstractUnitRange}, n::Integer) = Base.OneTo(n)
 """
     bipermutedimsop(op, src, perm_codomain, perm_domain) -> dest
 
-Return `op.(permutedims(src, (perm_codomain..., perm_domain...)))` in new storage, split into
-the codomain `perm_codomain` and the domain `perm_domain`. `op` is `identity` or `conj`.
+Return `op.(permutedims(src, (perm_codomain..., perm_domain...)))` in new storage, with the
+dimensions `perm_codomain` in the codomain and `perm_domain` in the domain. `op` is `identity`
+or `conj`.
 
 See also [`bipermutedimsconj`](@ref).
 """
 function bipermutedimsop(op, src, perm_codomain, perm_domain)
     return bipermutedimsconj(_isconj(op), src, perm_codomain, perm_domain)
 end
+
 """
     bipermutedimsconj(isconj::Bool, src, perm_codomain, perm_domain) -> dest
 
-Return `permutedims(src, (perm_codomain..., perm_domain...))` in new storage, split into the
-codomain `perm_codomain` and the domain `perm_domain`, with `src` conjugated when `isconj` is
-`true`. Array types customize the output by overloading
-`allocate_output(bipermutedimsconj, isconj, src, perm_codomain, perm_domain)`.
+Return `permutedims(src, (perm_codomain..., perm_domain...))` in new storage, with the
+dimensions `perm_codomain` in the codomain and `perm_domain` in the domain, and with `src`
+conjugated when `isconj` is `true`. Overload
+`allocate_output(bipermutedimsconj, isconj, src, perm_codomain, perm_domain)` to customize the
+output.
 
 See also [`bipermutedimsop`](@ref).
 """
@@ -63,6 +66,7 @@ permutedimsop(op, src, perm) = bipermutedimsop(op, src, perm, ())
 function permutedimsop(op, src, perm_codomain, perm_domain)
     return bipermutedimsop(op, src, perm_codomain, perm_domain)
 end
+
 """
     permutedimsconj(isconj::Bool, src, perm) -> dest
     permutedimsconj(isconj::Bool, src, perm_codomain, perm_domain) -> dest
@@ -79,8 +83,8 @@ end
 """
     allocate_output(f, args...)
 
-Allocate the destination that `f` writes its result into when called with `args`. Array types
-overload it to choose the type of the output.
+Allocate the destination that `f` writes its result into when called with `args`. Overload it
+to choose the type of the output.
 """
 function allocate_output end
 
@@ -95,14 +99,15 @@ end
     bipermutedims(a, perm_codomain, perm_domain)
     bipermutedims(a, biperm::BiTuple)
 
-Return `permutedims(a, (perm_codomain..., perm_domain...))` in new storage, split into the
-codomain `perm_codomain` and the domain `perm_domain`.
+Return `permutedims(a, (perm_codomain..., perm_domain...))` in new storage, with the
+dimensions `perm_codomain` in the codomain and `perm_domain` in the domain.
 
 See also [`bipermutedimsconj`](@ref).
 """
 function bipermutedims(a, perm1, perm2)
     return bipermutedimsconj(false, a, perm1, perm2)
 end
+
 """
     bipermutedims!(dest, a, perm_codomain, perm_domain)
     bipermutedims!(dest, a, biperm::BiTuple)
@@ -136,11 +141,12 @@ See also [`matricizeconj`](@ref) and [`unmatricize`](@ref).
 function matricizeop(op, a, perm_codomain, perm_domain)
     return matricizeconj(_isconj(op), a, perm_codomain, perm_domain)
 end
+
 """
     matricizeconj(isconj::Bool, a, perm_codomain, perm_domain) -> m
 
 Matricize `a`, conjugated when `isconj` is `true`, with the dimensions `perm_codomain` as rows
-and `perm_domain` as columns.
+and `perm_domain` as columns. The result may share `a`'s memory, so treat it as read-only.
 
 See also [`matricizeop`](@ref), [`matricizeconjview`](@ref), [`matricizeconj!`](@ref).
 """
@@ -181,6 +187,7 @@ See also [`matricizeconjcopy`](@ref).
 function matricizeopcopy(op, a, perm_codomain, perm_domain)
     return matricizeconjcopy(_isconj(op), a, perm_codomain, perm_domain)
 end
+
 """
     matricizeconjcopy(isconj::Bool, a, perm_codomain, perm_domain) -> m
 
@@ -208,11 +215,12 @@ See also [`matricizeconjview`](@ref).
 function matricizeopview(op, a, perm_codomain, perm_domain)
     return matricizeconjview(_isconj(op), a, perm_codomain, perm_domain)
 end
+
 """
     matricizeconjview(isconj::Bool, a, perm_codomain, perm_domain) -> m
 
-Matricize `a`, conjugated when `isconj` is `true`, as a matrix sharing `a`'s memory. Array
-types overload this for the arguments where [`isoutputview`](@ref) returns `true`.
+Matricize `a`, conjugated when `isconj` is `true`, as a matrix sharing `a`'s memory. Overload
+this for the arguments where [`isoutputview`](@ref) returns `true`.
 
 See also [`matricizeopview`](@ref).
 """
@@ -230,11 +238,12 @@ See also [`matricizeconj!`](@ref).
 function matricizeop!(dest, op, a, perm_codomain, perm_domain)
     return matricizeconj!(dest, _isconj(op), a, perm_codomain, perm_domain)
 end
+
 """
     matricizeconj!(dest, isconj::Bool, a, perm_codomain, perm_domain) -> dest
 
 Write the matricization of `a`, conjugated when `isconj` is `true`, into the matrix `dest`.
-Array types overload this together with
+Overload this together with
 `allocate_output(matricizeconj, isconj, a, perm_codomain, perm_domain)`, which allocates `dest`.
 
 See also [`matricizeop!`](@ref).
@@ -254,20 +263,14 @@ function allocate_output(
     )
 end
 
-# ==================================  isoutputview  ======================================
 """
-    isoutputview(matricizeconj, isconj::Bool, a, perm_codomain, perm_domain) -> Bool
-    isoutputview(unmatricize, m, axes_codomain, axes_domain) -> Bool
+    isoutputview(f, args...) -> Bool
 
-Whether `matricizeconj` (or `unmatricize`) returns an array sharing its input's memory for these
-arguments. Defaults to `false`. Array types overload it together with
-[`matricizeconjview`](@ref) (or [`unmatricizeview`](@ref)).
+Whether `f` called with `args` returns a result sharing memory with its input. Defaults to
+`false`. Overload it together with the function that builds the view, such as
+[`matricizeconjview`](@ref) or [`unmatricizeview`](@ref).
 """
-function isoutputview(
-        ::typeof(matricizeconj), isconj::Bool, a, perm_codomain, perm_domain
-    )
-    return false
-end
+isoutputview(f, args...) = false
 
 # =====================================  unmatricize  ======================================
 
@@ -289,9 +292,9 @@ end
 """
     unmatricizecopy(m, axes_codomain, axes_domain) -> a
 
-Unfold the matrix `m` like [`unmatricize`](@ref), into new storage that the caller owns. Array
-types customize it through `allocate_output(unmatricize, m, axes_codomain, axes_domain)` and
-[`unmatricizeadd!`](@ref).
+Unfold the matrix `m` like [`unmatricize`](@ref), into new storage that the caller owns. Overload
+`allocate_output(unmatricize, m, axes_codomain, axes_domain)` and [`unmatricizeadd!`](@ref) to
+customize it.
 """
 function unmatricizecopy(m, axes_codomain, axes_domain)
     a = allocate_output(unmatricize, m, axes_codomain, axes_domain)
@@ -301,16 +304,12 @@ end
 """
     unmatricizeview(m, axes_codomain, axes_domain) -> a
 
-Unfold the matrix `m` like [`unmatricize`](@ref), as an array sharing `m`'s memory. Array types
-overload this for the arguments where [`isoutputview`](@ref) returns `true`, and
+Unfold the matrix `m` like [`unmatricize`](@ref), as an array sharing `m`'s memory. Overload this
+for the arguments where [`isoutputview`](@ref) returns `true`, and
 [`unmatricizeadd!`](@ref) reads the matrix through it.
 """
 function unmatricizeview(m, axes_codomain, axes_domain)
     return throw(MethodError(unmatricizeview, (m, axes_codomain, axes_domain)))
-end
-
-function isoutputview(::typeof(unmatricize), m, axes_codomain, axes_domain)
-    return false
 end
 
 """
@@ -329,7 +328,7 @@ end
     unmatricizeadd!(a_dest, m, perm_codomain, perm_domain, α, β) -> a_dest
 
 `a_dest = β * a_dest + α * a`, where `a` is the array whose matricization with
-`(perm_codomain, perm_domain)` is `m`. Array types overload this together with
+`(perm_codomain, perm_domain)` is `m`. Overload this together with
 `allocate_output(unmatricize, m, axes_codomain, axes_domain)`, which allocates `a_dest`.
 """
 function unmatricizeadd!(
@@ -358,7 +357,8 @@ end
     unmatricize!(a_dest, m, perm_codomain, perm_domain) -> a_dest
     unmatricize!(a_dest, m, ndims_codomain::Val) -> a_dest
 
-Overwrite `a_dest` with the array whose matricization with the same arguments is `m`.
+Overwrite `a_dest` with the array whose matricization with `(perm_codomain, perm_domain)` is
+`m`.
 
 See also [`unmatricizeadd!`](@ref).
 """
