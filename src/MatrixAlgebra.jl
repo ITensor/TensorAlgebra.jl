@@ -41,9 +41,6 @@ three-argument form takes `tol` directly. Negative `d` above `tol` cause `d^p`
 to error for fractional `p` (e.g. `p = 1//2`) and pass through for integer `p`.
 Errors if `isdiag(D)` is `false`.
 
-The result keeps the type and structure of `D`, so this works for any
-diagonal-structured matrix (dense, graded, or a `TensorMap`).
-
 ## Keyword arguments
 
 $(_clamp_kwargs_doc("D"))
