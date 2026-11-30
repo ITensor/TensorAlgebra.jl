@@ -48,12 +48,10 @@ function check_input(
     return nothing
 end
 
-# TODO: Use `ArrayLayouts`-like `MulAdd` object,
-# i.e. `ContractAdd`?
 """
-    output_axes(contractpermconjalign, args...) -> (axes_codomain, axes_domain)
+    output_axes(f, args...) -> (axes_codomain, axes_domain)
 
-The codomain and domain axes of the result of [`contractpermconjalign`](@ref) called with `args`.
+The codomain and domain axes of the result of `f` called with `args`.
 """
 function output_axes end
 
