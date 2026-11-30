@@ -1,4 +1,4 @@
-using LinearAlgebra: LinearAlgebra
+using LinearAlgebra: LinearAlgebra, Diagonal
 using MatrixAlgebraKit: MatrixAlgebraKit
 
 # The new bond axis is the last axis of a codomain factor and the first axis of a domain factor.
@@ -33,9 +33,12 @@ for f in (
             temporaries = $(f === :project_hermitian ? :(DefaultAllocator()) : :allocator)
             checkpoint = allocator_checkpoint!(temporaries)
             A_mat =
-            if isoutputview(matricizeconj, false, A, perm_codomain, perm_domain)
-                A_shared = matricizeconjview(false, A, perm_codomain, perm_domain)
-                MatrixAlgebraKit.copy_input(MatrixAlgebraKit.$f, A_shared)
+            if isoutputview(matricizeconj, false, A, perm_codomain, perm_domain) &&
+                    !isallocatorcopy(A)
+                MatrixAlgebraKit.copy_input(
+                    MatrixAlgebraKit.$f,
+                    matricizeconjview(false, A, perm_codomain, perm_domain)
+                )
             else
                 A_gather = matricizeconjcopy(
                     false, A, perm_codomain, perm_domain; alg = permute_alg,
@@ -59,6 +62,13 @@ for f in (
         end
     end
 end
+
+# Whether the factorizations copy `A` into the allocator when its matricization is a view. A
+# diagonal matrix is copied by MatrixAlgebraKit instead, since a copy into the allocator would
+# make it dense and MatrixAlgebraKit's diagonal algorithms return factors that share memory with
+# their input.
+isallocatorcopy(A) = true
+isallocatorcopy(A::Diagonal) = false
 
 # These never mutate their input, so they can use a matricization that shares memory with `A`.
 for f in (

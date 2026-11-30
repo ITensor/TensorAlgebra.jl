@@ -1,4 +1,4 @@
-using LinearAlgebra: I
+using LinearAlgebra: Diagonal, I
 using MatrixAlgebraKit: truncrank
 using TensorAlgebra: TensorAlgebra as TA, MatricizeContract
 using TensorOperations: BufferAllocator
@@ -181,11 +181,18 @@ end
 
 @testset "factorizations with a permute algorithm and an allocator" begin
     # A Hermitian positive definite map from dimensions `(3, 2)` to `(1, 4)`, so every
-    # factorization applies and the matricization permutes.
+    # factorization applies and the matricization permutes. It is also factorized at a split
+    # that needs no permutation, where a dense input is still copied into the allocator and a
+    # `Diagonal` is not, since its factors can share memory with the copy.
     perm_codomain, perm_domain = (3, 2), (1, 4)
     m = randn(6, 6)
     m = m * m' + I
     a = permutedims(reshape(m, 2, 3, 2, 3), invperm((perm_codomain..., perm_domain...)))
+    inputs = (
+        ("permuted", a, perm_codomain, perm_domain),
+        ("identity", reshape(m, 3, 2, 6), (1, 2), (3,)),
+        ("Diagonal", Diagonal(rand(6) .+ 1), (1,), (2,)),
+    )
     trunc = truncrank(3)
     fs_kwargs = (
         (TA.qr_compact, (;)), (TA.qr_full, (;)), (TA.lq_compact, (;)),
@@ -199,14 +206,19 @@ end
         (TA.left_null, (;)), (TA.right_null, (;)), (TA.project_hermitian, (;)),
         (TA.sqrth_safe, (;)), (TA.invsqrth_safe, (;)), (TA.sqrth_invsqrth_safe, (;)),
     )
-    @testset "$f" for (f, kwargs) in fs_kwargs
+    # These do not overwrite their input, so they read an unpermuted input in place.
+    readonly = (TA.sqrth_safe, TA.invsqrth_safe, TA.sqrth_invsqrth_safe)
+    @testset "$f ($name)" for (name, a, perm_codomain, perm_domain) in inputs,
+            (f, kwargs) in fs_kwargs
+
         F = f(a, perm_codomain, perm_domain; kwargs...)
         F = F isa Tuple ? F : (F,)
+        copies = name == "permuted" || name == "identity" && f ∉ readonly
 
         permute_alg = CountingPermute()
         F_alg = f(a, perm_codomain, perm_domain; permute_alg, kwargs...)
         @test all(map(≈, F_alg isa Tuple ? F_alg : (F_alg,), F))
-        @test permute_alg.count[] == 1
+        @test permute_alg.count[] == copies
 
         buffer = BufferAllocator()
         # The first call sizes the buffer, the second is served from it.
@@ -216,8 +228,8 @@ end
             @test all(map(≈, F_buffer, F))
             @test buffer.offset == 0
         end
-        # `project_hermitian` returns its input, so it does not take it from the allocator.
-        @test (buffer.max_offset > 0) == (f !== TA.project_hermitian)
+        # `project_hermitian` returns its input copy, so it does not take it from the allocator.
+        @test (buffer.max_offset > 0) == (copies && f !== TA.project_hermitian)
         F_buffer = f(a, perm_codomain, perm_domain; allocator = buffer, kwargs...)
         F_buffer = F_buffer isa Tuple ? F_buffer : (F_buffer,)
         # Overwrite the released matricized input: no factor may share memory with it.
@@ -225,7 +237,7 @@ end
         a_mat = TA.allocate_output(
             TA.matricizeconj, false, a, perm_codomain, perm_domain; allocator = buffer
         )
-        fill!(parent(a_mat), NaN)
+        fill!(a_mat, NaN)
         TA.allocator_reset!(buffer, checkpoint)
         @test all(map(≈, F_buffer, F))
     end

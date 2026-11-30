@@ -30,6 +30,8 @@ TensorAlgebra.scalar(t::AbstractTensorMap) = TensorKit.scalar(t)
 TensorAlgebra.data(t::TensorMap) = TensorAlgebra.data(t.data)
 TensorAlgebra.data(t::DiagonalTensorMap) = TensorAlgebra.data(t.data)
 
+TensorAlgebra.isallocatorcopy(::DiagonalTensorMap) = false
+
 TensorAlgebra.isdual(V::ElementarySpace) = TensorKit.isdual(V)
 TensorAlgebra.dual(V::ElementarySpace) = TensorKit.dual(V)
 
