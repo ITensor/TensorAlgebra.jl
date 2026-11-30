@@ -64,8 +64,8 @@ end
 """
     bipermutedimsconjadd!(dest, isconj::Bool, src, perm_codomain, perm_domain, α, β) -> dest
 
-`dest = β * dest + α * permutedims(src, (perm_codomain..., perm_domain...))`, with `src`
-conjugated when `isconj` is `true`. Overload this to customize permuting.
+`dest = β * dest + α * op.(permutedims(src, (perm_codomain..., perm_domain...)))`,
+where `op = isconj ? conj : identity`. Overload this to customize permuting.
 
 See also [`bipermutedimsopadd!`](@ref).
 """
@@ -224,7 +224,8 @@ end
     permutedimsconjadd!(dest, isconj::Bool, src, perm, α, β) -> dest
     permutedimsconjadd!(dest, isconj::Bool, src, perm_codomain, perm_domain, α, β) -> dest
 
-`dest = β * dest + α * permutedims(src, perm)`, with `src` conjugated when `isconj` is `true`.
+`dest = β * dest + α * op.(permutedims(src, perm))`,
+where `op = isconj ? conj : identity`.
 The permutation is either flat or split into `perm_codomain` and `perm_domain`, as in
 [`bipermutedimsconjadd!`](@ref).
 """

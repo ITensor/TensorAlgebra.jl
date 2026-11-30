@@ -73,8 +73,9 @@ end
     contractconjalign(labels_dest, isconj1::Bool, a1, labels1, isconj2::Bool, a2, labels2;
                       alg = nothing) -> a_dest
 
-Contract `a1` with `a2` over their shared labels, with the dimensions of the result ordered
-by `labels_dest`, conjugating each operand whose flag is `true`.
+Contract `op1.(a1)` with `op2.(a2)` over their shared labels, with the dimensions of the
+result ordered by `labels_dest`, where `op1 = isconj1 ? conj : identity` and
+`op2 = isconj2 ? conj : identity`.
 
 See also [`contractopalign`](@ref).
 """
@@ -196,9 +197,10 @@ end
                           isconj1::Bool, a1, perm1_codomain, perm1_domain,
                           isconj2::Bool, a2, perm2_codomain, perm2_domain; alg = nothing) -> a_dest
 
-Contract `a1` with `a2` over the dimensions `perm1_domain` of `a1` and `perm2_codomain` of
-`a2`, conjugating each operand whose flag is `true`, with the result's dimensions in the order
-given by the destination permutations.
+Contract `op1.(a1)` with `op2.(a2)` over the dimensions `perm1_domain` of `a1` and
+`perm2_codomain` of `a2`, with the result's dimensions in the order given by the destination
+permutations, where `op1 = isconj1 ? conj : identity` and
+`op2 = isconj2 ? conj : identity`.
 
 See also [`contractpermopalign`](@ref).
 """
@@ -339,9 +341,9 @@ end
     contractconjadd!(a_dest, labels_dest, isconj1::Bool, a1, labels1,
                      isconj2::Bool, a2, labels2, α, β; alg = nothing) -> a_dest
 
-`a_dest = β * a_dest + α * a1 * a2`, contracting over the labels shared by `a1` and `a2`,
-with `labels_dest` labeling the dimensions of `a_dest`. Each operand is conjugated when its
-flag is `true`.
+`a_dest = β * a_dest + α * op1.(a1) * op2.(a2)`, contracting over the labels shared by
+`a1` and `a2`, with `labels_dest` labeling the dimensions of `a_dest`, where
+`op1 = isconj1 ? conj : identity` and `op2 = isconj2 ? conj : identity`.
 
 See also [`contractopadd!`](@ref).
 """
@@ -413,9 +415,10 @@ end
                          isconj1::Bool, a1, perm1_codomain, perm1_domain,
                          isconj2::Bool, a2, perm2_codomain, perm2_domain, α, β) -> a_dest
 
-`a_dest = β * a_dest + α * a1 * a2`, contracting over the dimensions `perm1_domain` of `a1`
-and `perm2_codomain` of `a2`, with the dimensions of `a_dest` ordered by the destination
-permutations. Each operand is conjugated when its flag is `true`.
+`a_dest = β * a_dest + α * op1.(a1) * op2.(a2)`, contracting over the dimensions
+`perm1_domain` of `a1` and `perm2_codomain` of `a2`, with the dimensions of `a_dest`
+ordered by the destination permutations, where `op1 = isconj1 ? conj : identity` and
+`op2 = isconj2 ? conj : identity`.
 
 Contraction backends overload the second form, which takes the [`ContractAlgorithm`](@ref)
 first.
