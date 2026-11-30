@@ -24,9 +24,8 @@ end
     TensorAlgebra.default_algorithm(f, args::Tuple)
     TensorAlgebra.default_algorithm(f, Args::Type{<:Tuple})
 
-The algorithm operation `f` runs with on `args` when the caller names none. An array type sets
-its default by overloading the type form, for example
-`default_algorithm(contract!, ::Type{<:Tuple{A_dest, A1, A2}})`.
+The algorithm operation `f` runs with on `args` when the caller names none. Overload it on the
+arguments or on their types: the form taking the arguments forwards to the type form by default.
 """
 default_algorithm(f, args::Tuple) = default_algorithm(f, typeof(args))
 function default_algorithm(f, Args::Type{<:Tuple})
