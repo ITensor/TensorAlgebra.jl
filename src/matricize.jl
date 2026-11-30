@@ -315,9 +315,9 @@ function unmatricize!(a_dest, m, ndims_codomain::Val)
 end
 
 # ================================  dense (reshape) hooks  ===================================
-# Only a `DenseArray` declares a view, since reshaping any other array gives a wrapper that `mul!`
-# does not send to BLAS. The view is the reshape when the dimensions are already in order, and its
-# `transpose`, or `adjoint` when conjugating, at the swapped split.
+# A `DenseArray` is matricized as a view: the reshape when the dimensions are already in order,
+# and its `transpose`, or `adjoint` when conjugating, at the swapped split. Other arrays are copied
+# by default, since their reshape is a wrapper that `mul!` doesn't send to BLAS.
 function isoutputview(
         ::typeof(matricizeconj), isconj::Bool, a::DenseArray, perm_codomain, perm_domain
     )
