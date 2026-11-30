@@ -4,29 +4,30 @@ using StridedViews: StridedViews as SV
 """
     permuteddims(a, perm)
 
-Lazy `permutedims`. For an `AbstractArray` this is a [`PermutedDimsArray`](@ref) view, and for
-any other operand it is a [`PermutedDims`](@ref) wrapper.
+Lazy `permutedims` of `a`, returning a [`PermutedDimsArray`](@ref) view.
 """
-permuteddims(a::AbstractArray, perm) = PermutedDimsArray(a, perm)
-permuteddims(a, perm) = PermutedDims(a, perm)
+permuteddims(a, perm) = PermutedDimsArray(a, perm)
 
 """
-    PermutedDimsArray(parent::AbstractArray, perm)
+    PermutedDimsArray(parent, perm)
 
 Lazy view of `parent` with its dimensions permuted by `perm`, constructed by
 [`permuteddims`](@ref). Unlike `Base.PermutedDimsArray`, `perm` is stored in a field rather
-than a type parameter, so it constructs cheaply from a runtime permutation.
+than a type parameter, so it constructs cheaply from a runtime permutation. `parent` can be any
+operand with `ndims` and `axes`, not only an `AbstractArray`, and scalar indexing is supported
+when `parent` supports it.
 """
-struct PermutedDimsArray{T, N, P <: AbstractArray{T, N}} <: AbstractArray{T, N}
+struct PermutedDimsArray{T, N, P} <: AbstractArray{T, N}
     parent::P
     perm::NTuple{N, Int}
     iperm::NTuple{N, Int}
-    function PermutedDimsArray(parent::AbstractArray{T, N}, perm) where {T, N}
+    function PermutedDimsArray(parent, perm)
+        N = ndims(parent)
         (length(perm) == N && isperm(perm)) || throw(
             ArgumentError("$perm is not a valid permutation of dimensions 1:$N")
         )
         perm′ = NTuple{N, Int}(perm)
-        return new{T, N, typeof(parent)}(parent, perm′, invperm(perm′))
+        return new{eltype(parent), N, typeof(parent)}(parent, perm′, invperm(perm′))
     end
 end
 
@@ -62,28 +63,46 @@ function Base.Broadcast.BroadcastStyle(
     return Base.Broadcast.BroadcastStyle(P)
 end
 
-"""
-    PermutedDims(parent, perm)
-
-Lazy permuted-dims wrapper of a non-`AbstractArray` `parent` (such as a `TensorMap`) by the
-permutation `perm`, constructed by [`permuteddims`](@ref). An `AbstractArray` is wrapped in a
-[`PermutedDimsArray`](@ref) instead.
-"""
-struct PermutedDims{P, Perm}
-    parent::P
-    perm::Perm
+# StridedViews' fallback `isstrided(::AbstractArray) = false` covers a non-array parent.
+function SV.isstrided(a::PermutedDimsArray{<:Any, <:Any, <:AbstractArray})
+    return SV.isstrided(parent(a))
 end
-Base.parent(a::PermutedDims) = a.parent
+function SV.StridedView(a::PermutedDimsArray{<:Any, <:Any, <:AbstractArray})
+    return Base.permutedims(SV.StridedView(parent(a)), a.perm)
+end
 
-# `PermutedDims` is not an `AbstractArray`, so these make it a valid broadcast leaf.
-Base.ndims(a::PermutedDims) = length(a.perm)
-Base.axes(a::PermutedDims) = map(d -> axes(parent(a), d), a.perm)
-Base.axes(a::PermutedDims, d::Int) = axes(a)[d]
-Base.size(a::PermutedDims) = map(length, axes(a))
-Base.eltype(a::PermutedDims) = eltype(parent(a))
-Base.Broadcast.broadcastable(a::PermutedDims) = a
-function Base.Broadcast.BroadcastStyle(::Type{<:PermutedDims{P}}) where {P}
-    return Base.Broadcast.BroadcastStyle(P)
+# As for `Base.PermutedDimsArray`, a full reduction with a commutative operation reduces the
+# parent directly. This also keeps it a single kernel on a GPU parent rather than falling back
+# to scalar indexing.
+const CommutativeOps = Union{
+    typeof(+), typeof(Base.add_sum), typeof(min), typeof(max), typeof(Base._extrema_rf),
+    typeof(|), typeof(&),
+}
+function Base._mapreduce_dim(
+        f, op::CommutativeOps, ::Base._InitialValue, a::PermutedDimsArray, ::Colon
+    )
+    return mapreduce(f, op, parent(a))
+end
+function Base._mapreduce_dim(
+        f::typeof(identity), op::Union{typeof(Base.mul_prod), typeof(*)},
+        ::Base._InitialValue, a::PermutedDimsArray{<:Union{Real, Complex}}, ::Colon
+    )
+    return mapreduce(f, op, parent(a))
+end
+
+# Compare through a broadcast, as GPUArrays does for GPU arrays, so a GPU parent is compared
+# with a kernel rather than by scalar indexing. The other operand is restricted to a
+# `DenseArray` (which includes GPU arrays) to avoid ambiguities with methods such as
+# SparseArrays' `==(::ReadOnly, ::AbstractVector)`.
+function Base.:(==)(a::PermutedDimsArray, b::PermutedDimsArray)
+    return permuteddims_isequal(a, b)
+end
+Base.:(==)(a::PermutedDimsArray, b::DenseArray) = permuteddims_isequal(a, b)
+Base.:(==)(a::DenseArray, b::PermutedDimsArray) = permuteddims_isequal(a, b)
+function permuteddims_isequal(a, b)
+    axes(a) == axes(b) || return false
+    bc = Base.Broadcast.instantiate(Base.Broadcast.broadcasted(==, a, b))
+    return mapreduce(identity, &, bc; init = true)
 end
 
 # ---------------------------------------------------------------------------- #
@@ -137,7 +156,7 @@ function _bipermutedimsconjadd!(
     )
 end
 function _bipermutedimsconjadd!(
-        dest, isconj::Bool, src::Union{PermutedDimsArray, Base.PermutedDimsArray, PermutedDims},
+        dest, isconj::Bool, src::Union{PermutedDimsArray, Base.PermutedDimsArray},
         perm_codomain, perm_domain, α::Number, β::Number
     )
     w = permuteddims_perm(src)
@@ -168,7 +187,7 @@ end
 end
 
 permuteddims_perm(::Base.PermutedDimsArray{<:Any, <:Any, perm}) where {perm} = perm
-permuteddims_perm(a::Union{PermutedDimsArray, PermutedDims}) = a.perm
+permuteddims_perm(a::PermutedDimsArray) = a.perm
 
 # `x -> α * conj(x)` or `x -> α * x`, with the choice made at run time so one compiled kernel
 # serves both.

@@ -1,13 +1,20 @@
 using Adapt: adapt
+using GPUArraysCore: allowscalar
 using JLArrays: JLArray
-using TensorAlgebra: TensorAlgebra, ConjBroadcasted, PermutedDims, add!,
-    bipermutedimsopadd!, permuteddims, permutedimsadd!, permutedimsopadd!, scaleadd!
+using StridedViews: StridedView, isstrided
+using TensorAlgebra: TensorAlgebra as TA, ConjBroadcasted, add!, bipermutedimsopadd!,
+    permuteddims, permutedimsadd!, permutedimsopadd!, scaleadd!
 using Test: @test, @test_throws, @testset
 
-# A non-`AbstractArray` operand, to check that `permuteddims` falls back to `PermutedDims`.
+allowscalar(false)
+
+# A non-`AbstractArray` operand, to check that `permuteddims` wraps it in a `PermutedDimsArray`.
 struct NotAnArray{P}
     parent::P
 end
+Base.ndims(a::NotAnArray) = ndims(a.parent)
+Base.eltype(a::NotAnArray) = eltype(a.parent)
+Base.axes(a::NotAnArray, d::Int) = axes(a.parent, d)
 
 @testset "[permutedims]add!" begin
     @testset "scaleadd!(b, a, α, β) (arraytype=$arrayt)" for arrayt in (Array, JLArray)
@@ -94,21 +101,22 @@ end
     end
     @testset "permuteddims dispatch" begin
         a = randn(2, 3, 4)
-        # An `AbstractArray` gets a `TensorAlgebra.PermutedDimsArray` view.
-        @test permuteddims(a, (3, 1, 2)) isa TensorAlgebra.PermutedDimsArray
+        @test permuteddims(a, (3, 1, 2)) isa TA.PermutedDimsArray
         @test permuteddims(a, (3, 1, 2)) == permutedims(a, (3, 1, 2))
-        # Any other operand gets a generic `PermutedDims` node wrapping it unchanged.
+        # A non-`AbstractArray` operand is wrapped unchanged.
         x = NotAnArray(a)
         p = permuteddims(x, (3, 1, 2))
-        @test p isa PermutedDims
+        @test p isa TA.PermutedDimsArray{Float64, 3}
         @test parent(p) === x
+        @test axes(p) == map(Base.OneTo, (4, 2, 3))
+        @test !isstrided(p)
     end
-    @testset "TensorAlgebra.PermutedDimsArray (arraytype=$arrayt)" for arrayt in
+    @testset "TA.PermutedDimsArray (arraytype=$arrayt)" for arrayt in
         (Array, JLArray)
         dev = adapt(arrayt)
         a = dev(randn(2, 3, 4))
         perm = (3, 1, 2)
-        p = TensorAlgebra.PermutedDimsArray(a, perm)
+        p = TA.PermutedDimsArray(a, perm)
         @test parent(p) === a
         @test size(p) == (4, 2, 3)
         @test axes(p) == map(Base.OneTo, (4, 2, 3))
@@ -121,16 +129,27 @@ end
         @test dest == permutedims(a, perm)
         @test 2 .* p .+ p isa arrayt{Float64, 3}
         @test 2 .* p .+ p ≈ 3 * permutedims(a, perm)
-        @test_throws ArgumentError TensorAlgebra.PermutedDimsArray(a, (1, 1, 2))
-        @test_throws ArgumentError TensorAlgebra.PermutedDimsArray(a, (2, 1))
+        @test_throws ArgumentError TA.PermutedDimsArray(a, (1, 1, 2))
+        @test_throws ArgumentError TA.PermutedDimsArray(a, (2, 1))
+        # Comparisons and full reductions go through the parent or a broadcast, so they don't
+        # scalar index a GPU parent.
+        @test p == permutedims(a, perm)
+        @test permutedims(a, perm) == p
+        @test p == TA.PermutedDimsArray(permutedims(a, (2, 1, 3)), (3, 2, 1))
+        @test p != 2 .* permutedims(a, perm)
+        @test p != a
+        @test sum(p) ≈ sum(Array(a))
+        @test maximum(p) == maximum(Array(a))
+        @test mapreduce(abs2, +, p) ≈ sum(abs2, Array(a))
         if arrayt === Array
-            @test p == permutedims(a, perm)
+            @test isstrided(p)
+            @test StridedView(p) == permutedims(a, perm)
             @test p[4, 1, 2] == a[1, 2, 4]
             p[4, 1, 2] = 7
             @test a[1, 2, 4] == 7
         end
     end
-    @testset "bipermutedimsopadd! unwraps PermutedDims src (arraytype=$arrayt)" for arrayt in
+    @testset "bipermutedimsopadd! unwraps PermutedDimsArray src (arraytype=$arrayt)" for arrayt in
         (
             Array,
             JLArray,
@@ -138,7 +157,7 @@ end
         dev = adapt(arrayt)
         parent = dev(randn(2, 3, 4, 5))
         w = (3, 1, 4, 2)
-        src = PermutedDims(parent, w)
+        src = TA.PermutedDimsArray(parent, w)
         for (pc, pd) in (((1, 2, 3, 4), ()), ((2, 4), (1, 3)), ((3, 1), (2, 4)))
             perm = (pc..., pd...)
             ref = permutedims(permutedims(parent, w), perm)
@@ -224,17 +243,17 @@ end
         ref = permutedims(a, (3, 1, 2))
         # Flat form reorders all dimensions; on a dense array the bipartition form
         # ignores the split and stores the result flat in the concatenated order.
-        @test TensorAlgebra.permutedims(a, (3, 1, 2)) == ref
-        @test TensorAlgebra.permutedims(a, (3, 1), (2,)) == ref
-        @test TensorAlgebra.permutedims(a, (), (3, 1, 2)) == ref
+        @test TA.permutedims(a, (3, 1, 2)) == ref
+        @test TA.permutedims(a, (3, 1), (2,)) == ref
+        @test TA.permutedims(a, (), (3, 1, 2)) == ref
         dest = dev(zeros(4, 2, 3))
-        @test TensorAlgebra.permutedims!(dest, a, (3, 1, 2)) === dest
+        @test TA.permutedims!(dest, a, (3, 1, 2)) === dest
         @test dest == ref
         dest = dev(zeros(4, 2, 3))
-        TensorAlgebra.permutedims!(dest, a, (3, 1), (2,))
+        TA.permutedims!(dest, a, (3, 1), (2,))
         @test dest == ref
         dest = dev(zeros(4, 2, 3))
-        TensorAlgebra.permutedims!(dest, a, (), (3, 1, 2))
+        TA.permutedims!(dest, a, (), (3, 1, 2))
         @test dest == ref
     end
     @testset "permutedimsopadd! (arraytype=$arrayt)" for arrayt in (Array,)
@@ -267,20 +286,20 @@ end
             permutedimsadd!(b′, a, (3, 1), (2,), 2, β)
             @test b′ ≈ β * b + 2 * ref
             b′ = copy(b)
-            TensorAlgebra.bipermutedimsadd!(b′, a, (3, 1), (2,), 2, β)
+            TA.bipermutedimsadd!(b′, a, (3, 1), (2,), 2, β)
             @test b′ ≈ β * b + 2 * ref
             b′ = copy(b)
             permutedimsopadd!(b′, conj, a, (3, 1), (2,), 2, β)
             @test b′ ≈ β * b + 2 * conj(ref)
             b′ = copy(b)
-            TensorAlgebra.permutedimsconjadd!(b′, true, a, (3,), (1, 2), 2, β)
+            TA.permutedimsconjadd!(b′, true, a, (3,), (1, 2), 2, β)
             @test b′ ≈ β * b + 2 * conj(ref)
         end
-        @test TensorAlgebra.permutedimsop(conj, a, (3, 1, 2)) == conj(ref)
-        @test TensorAlgebra.permutedimsop(conj, a, (3, 1), (2,)) == conj(ref)
-        @test TensorAlgebra.bipermutedimsop(conj, a, (3, 1), (2,)) == conj(ref)
-        @test TensorAlgebra.permutedimsconj(true, a, (3, 1, 2)) == conj(ref)
-        @test TensorAlgebra.permutedimsconj(false, a, (3,), (1, 2)) == ref
-        @test TensorAlgebra.bipermutedimsconj(false, a, (3,), (1, 2)) == ref
+        @test TA.permutedimsop(conj, a, (3, 1, 2)) == conj(ref)
+        @test TA.permutedimsop(conj, a, (3, 1), (2,)) == conj(ref)
+        @test TA.bipermutedimsop(conj, a, (3, 1), (2,)) == conj(ref)
+        @test TA.permutedimsconj(true, a, (3, 1, 2)) == conj(ref)
+        @test TA.permutedimsconj(false, a, (3,), (1, 2)) == ref
+        @test TA.bipermutedimsconj(false, a, (3,), (1, 2)) == ref
     end
 end

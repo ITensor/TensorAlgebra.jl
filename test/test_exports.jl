@@ -48,7 +48,7 @@ using Test: @test, @testset
                 :MATRIX_FUNCTIONS,
                 :ndims, :ndims_codomain, :ndims_domain, :one, :ones_map, :operation,
                 :output_axes,
-                :PermutedDims, :PermutedDimsArray, :permuteddims, :permutedims,
+                :PermutedDimsArray, :permuteddims, :permutedims,
                 :permutedims!,
                 :permutedimsadd!, :permutedimsconj, :permutedimsconjadd!, :permutedimsop,
                 :permutedimsopadd!, :project,
