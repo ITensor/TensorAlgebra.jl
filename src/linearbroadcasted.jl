@@ -6,10 +6,6 @@ iscall(x) = false
 function operation end
 function arguments end
 
-# ---------------------------------------------------------------------------- #
-# LinearBroadcasted — lazy linear broadcast expressions (not <: AbstractArray)
-# ---------------------------------------------------------------------------- #
-
 """
     LinearBroadcasted
 
@@ -57,8 +53,6 @@ Base.ndims(a::ScaledBroadcasted) = ndims(unscaled(a))
 
 operation(::ScaledBroadcasted) = *
 arguments(a::ScaledBroadcasted) = (coeff(a), unscaled(a))
-
-# --- ConjBroadcasted ----------------------------------------------------------
 
 """
     ConjBroadcasted(parent)
@@ -109,7 +103,7 @@ operation(::AddBroadcasted) = +
 arguments(a::AddBroadcasted) = addends(a)
 
 # ---------------------------------------------------------------------------- #
-# Mul — lazy matrix multiplication (standalone, not LinearBroadcasted)
+# Mul: lazy matrix multiplication (standalone, not LinearBroadcasted)
 # ---------------------------------------------------------------------------- #
 
 # The element type of a matrix-product accumulation, modeled on `LinearAlgebra.matprod` (private
@@ -205,10 +199,6 @@ function _bipermutedimsconjadd!(
     )
 end
 
-# ---------------------------------------------------------------------------- #
-# linearbroadcasted — construct LinearBroadcasted subtypes by dispatching on f
-# ---------------------------------------------------------------------------- #
-
 """
     linearbroadcasted(f, args...)
 
@@ -295,7 +285,7 @@ linearbroadcasted(::typeof(*), α::Number, a::Mul) = ScaledBroadcasted(α, a)
 linearbroadcasted(::typeof(*), a::Number, b::Number) = a * b
 
 # ---------------------------------------------------------------------------- #
-# Broadcast integration — instantiation-time conversion
+# Broadcast integration: conversion at instantiation time
 # ---------------------------------------------------------------------------- #
 
 """
@@ -369,7 +359,7 @@ function flattenlinear(bc)
     return lb
 end
 
-# BroadcastStyle for LinearBroadcasted subtypes — delegate to the wrapped array type.
+# BroadcastStyle for LinearBroadcasted subtypes, delegating to the wrapped array type.
 function BC.BroadcastStyle(::Type{<:ScaledBroadcasted{<:Any, A}}) where {A}
     return BC.BroadcastStyle(A)
 end

@@ -1,7 +1,6 @@
 # TODO: Add `contract!!` definitions as pass-throughs to `contract!`.
 # TODO: Add `scaledcontract(a1, labels1, a2, labels2, α) = α * contract(a1, labels1, a2, labels2)`.
 
-# contract (labels)
 """
     contract(a1, labels1, a2, labels2; alg = nothing) -> a_dest, labels_dest
 
@@ -56,10 +55,6 @@ function contractalign(
     return contractconjalign(labels_dest, false, a1, labels1, false, a2, labels2; kwargs...)
 end
 
-# The `op` forms take each operand's operation as `identity` or `conj` and forward to the `conj`
-# forms, which take a conjugation flag and are the ones to overload.
-
-# contractopalign (labels, with operations on the operands)
 """
     contractopalign(labels_dest, op1, a1, labels1, op2, a2, labels2; alg = nothing) -> a_dest
 
@@ -73,9 +68,10 @@ function contractopalign(labels_dest, op1, a1, labels1, op2, a2, labels2; kwargs
         labels_dest, _isconj(op1), a1, labels1, _isconj(op2), a2, labels2; kwargs...
     )
 end
+
 """
     contractconjalign(labels_dest, isconj1::Bool, a1, labels1, isconj2::Bool, a2, labels2;
-                 alg = nothing) -> a_dest
+                      alg = nothing) -> a_dest
 
 Contract `a1` with `a2` over their shared labels, with the dimensions of the result ordered
 by `labels_dest`, conjugating each operand whose flag is `true`.
@@ -93,14 +89,18 @@ function contractconjalign(
     # Computed from the dimensions, so it is a compile-time constant when `labels_dest` is a tuple.
     K = (ndims(a1) + ndims(a2) - length(labels_dest)) ÷ 2
     count(contracted1) == K || throw(ArgumentError("Invalid contraction labels"))
-    # Otherwise `K` is only known at run time, and inferring `_contractconj` for an unknown `Val`
-    # would analyze the whole contraction with abstract argument types for nothing.
-    f = labels_dest isa Tuple ? _contractconj : Base.inferencebarrier(_contractconj)
+    # Otherwise `K` is only known at run time, and inferring `_contractconjalign` for an unknown
+    # `Val` would analyze the whole contraction with abstract argument types for nothing.
+    f = if labels_dest isa Tuple
+        _contractconjalign
+    else
+        Base.inferencebarrier(_contractconjalign)
+    end
     return f(
         Val(K), labels_dest, isconj1, a1, t1, isconj2, a2, t2, contracted1; kwargs...
     )
 end
-function _contractconj(
+function _contractconjalign(
         ::Val{K}, labels_dest, isconj1::Bool, a1, labels1, isconj2::Bool, a2, labels2,
         contracted1; kwargs...
     ) where {K}
@@ -117,7 +117,16 @@ function _contractconj(
     )
 end
 
-# contractperm (bipartitioned permutations)
+"""
+    contractperm(a1, perm1_codomain, perm1_domain, a2, perm2_codomain, perm2_domain;
+                 alg = nothing) -> a_dest
+
+Contract `a1` with `a2` over the dimensions `perm1_domain` of `a1` and `perm2_codomain` of
+`a2`. The result has the dimensions `perm1_codomain` of `a1` as its codomain and `perm2_domain`
+of `a2` as its domain.
+
+See also [`contractpermalign`](@ref).
+"""
 function contractperm(
         a1, perm1_codomain, perm1_domain,
         a2, perm2_codomain, perm2_domain;
@@ -134,6 +143,15 @@ function contractperm(
         kwargs...
     )
 end
+
+"""
+    contractpermalign(perm_dest_codomain, perm_dest_domain,
+                      a1, perm1_codomain, perm1_domain,
+                      a2, perm2_codomain, perm2_domain; alg = nothing) -> a_dest
+
+Contract `a1` with `a2` over the dimensions `perm1_domain` of `a1` and `perm2_codomain` of
+`a2`, with the result's dimensions in the order given by the destination permutations.
+"""
 function contractpermalign(
         perm_dest_codomain, perm_dest_domain,
         a1, perm1_codomain, perm1_domain,
@@ -147,10 +165,11 @@ function contractpermalign(
         kwargs...
     )
 end
+
 """
     contractpermopalign(perm_dest_codomain, perm_dest_domain,
-                   op1, a1, perm1_codomain, perm1_domain,
-                   op2, a2, perm2_codomain, perm2_domain; alg = nothing) -> a_dest
+                        op1, a1, perm1_codomain, perm1_domain,
+                        op2, a2, perm2_codomain, perm2_domain; alg = nothing) -> a_dest
 
 Contract `op1(a1)` with `op2(a2)` over the dimensions `perm1_domain` of `a1` and
 `perm2_codomain` of `a2`, with the result's dimensions in the order given by the destination
@@ -171,10 +190,11 @@ function contractpermopalign(
         kwargs...
     )
 end
+
 """
     contractpermconjalign(perm_dest_codomain, perm_dest_domain,
-                     isconj1::Bool, a1, perm1_codomain, perm1_domain,
-                     isconj2::Bool, a2, perm2_codomain, perm2_domain; alg = nothing) -> a_dest
+                          isconj1::Bool, a1, perm1_codomain, perm1_domain,
+                          isconj2::Bool, a2, perm2_codomain, perm2_domain; alg = nothing) -> a_dest
 
 Contract `a1` with `a2` over the dimensions `perm1_domain` of `a1` and `perm2_codomain` of
 `a2`, conjugating each operand whose flag is `true`, with the result's dimensions in the order
@@ -204,7 +224,6 @@ function contractpermconjalign(
     )
 end
 
-# contract! (labels)
 """
     contract!(a_dest, labels_dest, a1, labels1, a2, labels2; alg = nothing) -> a_dest
 
@@ -223,6 +242,16 @@ function contract!(
         a_dest, labels_dest, a1, labels1, a2, labels2, true, false; kwargs...
     )
 end
+
+"""
+    contractperm!(a_dest, perm_dest_codomain, perm_dest_domain,
+                  a1, perm1_codomain, perm1_domain,
+                  a2, perm2_codomain, perm2_domain; alg = nothing) -> a_dest
+
+Overwrite `a_dest` with the contraction of `a1` and `a2` as in [`contractpermalign`](@ref).
+
+See also [`contractperm`](@ref) and [`contractpermadd!`](@ref).
+"""
 function contractperm!(
         a_dest, perm_dest_codomain, perm_dest_domain,
         a1, perm1_codomain, perm1_domain,
@@ -237,12 +266,11 @@ function contractperm!(
     )
 end
 
-# contractadd! (labels)
 """
     contractadd!(a_dest, labels_dest, a1, labels1, a2, labels2, α, β; alg = nothing) -> a_dest
 
-`a_dest = β * a_dest + α * c`, where `c` is the contraction of `a1` and `a2` over their shared
-labels and `labels_dest` labels the dimensions of `a_dest`.
+`a_dest = β * a_dest + α * a1 * a2`, contracting over the labels shared by `a1` and `a2`,
+with `labels_dest` labeling the dimensions of `a_dest`.
 
 See also [`contract!`](@ref).
 """
@@ -257,7 +285,18 @@ function contractadd!(
         a_dest, labels_dest, false, a1, labels1, false, a2, labels2, α, β; kwargs...
     )
 end
-# contractpermadd! (bipartitioned permutations)
+
+"""
+    contractpermadd!(a_dest, perm_dest_codomain, perm_dest_domain,
+                     a1, perm1_codomain, perm1_domain,
+                     a2, perm2_codomain, perm2_domain, α, β; alg = nothing) -> a_dest
+
+`a_dest = β * a_dest + α * a1 * a2`, contracting over the dimensions `perm1_domain` of `a1`
+and `perm2_codomain` of `a2`, with the dimensions of `a_dest` ordered by the destination
+permutations.
+
+See also [`contractperm!`](@ref).
+"""
 function contractpermadd!(
         a_dest, perm_dest_codomain, perm_dest_domain,
         a1, perm1_codomain, perm1_domain,
@@ -273,13 +312,13 @@ function contractpermadd!(
     )
 end
 
-# contractopadd! (labels)
 """
     contractopadd!(a_dest, labels_dest, op1, a1, labels1, op2, a2, labels2, α, β;
                    alg = nothing) -> a_dest
 
-`a_dest = β * a_dest + α * c`, where `c` is the contraction of `op1(a1)` and `op2(a2)` over
-their shared labels. Each `op` is `identity` or `conj`.
+`a_dest = β * a_dest + α * op1(a1) * op2(a2)`, contracting over the labels shared by `a1`
+and `a2`, with `labels_dest` labeling the dimensions of `a_dest`. Each `op` is `identity` or
+`conj`.
 
 See also [`contractconjadd!`](@ref).
 """
@@ -295,12 +334,14 @@ function contractopadd!(
         α, β; kwargs...
     )
 end
+
 """
     contractconjadd!(a_dest, labels_dest, isconj1::Bool, a1, labels1,
                      isconj2::Bool, a2, labels2, α, β; alg = nothing) -> a_dest
 
-`a_dest = β * a_dest + α * c`, where `c` is the contraction of `a1` and `a2` over their shared
-labels, conjugating each operand whose flag is `true`.
+`a_dest = β * a_dest + α * a1 * a2`, contracting over the labels shared by `a1` and `a2`,
+with `labels_dest` labeling the dimensions of `a_dest`. Each operand is conjugated when its
+flag is `true`.
 
 See also [`contractopadd!`](@ref).
 """
@@ -336,14 +377,15 @@ function _contractconjadd!(
         kwargs...
     )
 end
-# contractpermopadd! (bipartitioned permutations, algorithm selection)
+
 """
     contractpermopadd!(a_dest, perm_dest_codomain, perm_dest_domain,
                        op1, a1, perm1_codomain, perm1_domain,
                        op2, a2, perm2_codomain, perm2_domain, α, β; alg = nothing) -> a_dest
 
-`a_dest = β * a_dest + α * c`, where `c` is the contraction of `op1(a1)` and `op2(a2)` as in
-[`contractpermopalign`](@ref).
+`a_dest = β * a_dest + α * op1(a1) * op2(a2)`, contracting over the dimensions
+`perm1_domain` of `a1` and `perm2_codomain` of `a2`, with the dimensions of `a_dest` ordered
+by the destination permutations. Each `op` is `identity` or `conj`.
 
 See also [`contractpermconjadd!`](@ref).
 """
@@ -361,6 +403,7 @@ function contractpermopadd!(
         α, β; kwargs...
     )
 end
+
 """
     contractpermconjadd!(a_dest, perm_dest_codomain, perm_dest_domain,
                          isconj1::Bool, a1, perm1_codomain, perm1_domain,
@@ -370,9 +413,12 @@ end
                          isconj1::Bool, a1, perm1_codomain, perm1_domain,
                          isconj2::Bool, a2, perm2_codomain, perm2_domain, α, β) -> a_dest
 
-`a_dest = β * a_dest + α * c`, where `c` is the contraction of `a1` and `a2` as in
-[`contractpermconjalign`](@ref). Array types and contraction backends overload the second form,
-which takes the [`ContractAlgorithm`](@ref) first.
+`a_dest = β * a_dest + α * a1 * a2`, contracting over the dimensions `perm1_domain` of `a1`
+and `perm2_codomain` of `a2`, with the dimensions of `a_dest` ordered by the destination
+permutations. Each operand is conjugated when its flag is `true`.
+
+Contraction backends overload the second form, which takes the [`ContractAlgorithm`](@ref)
+first.
 
 See also [`contractpermopadd!`](@ref).
 """
@@ -394,7 +440,7 @@ function contractpermconjadd!(
         α, β
     )
 end
-# contractpermconjadd! (dispatched on the algorithm, bipartitioned permutations)
+
 # Required interface of a contraction backend other than `MatricizeContract`.
 function contractpermconjadd!(
         algorithm::ContractAlgorithm,
