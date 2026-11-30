@@ -59,32 +59,21 @@ end
 # Only single-argument `map` preserves the split, since with several operands the split to keep
 # would be ambiguous.
 Base.map(f, bt::BiTuple) = BiTuple(map(f, bt.t1), map(f, bt.t2))
-bipartition_axes(bt::BiTuple, split...) = bipartition_axes(Tuple(bt), split...)
-bipartition(bt::BiTuple, length1::Val) = bipartition(Tuple(bt), length1)
-function bipartition(bt::BiTuple, group1::Tuple, group2::Tuple)
-    return bipartition(Tuple(bt), group1, group2)
-end
 
 """
     bipartition(t::Tuple, length1::Val) -> (t1, t2)
-    bipartition(t::Tuple, group1::Tuple, group2::Tuple) -> (p1, p2)
+    bipartition(t::Tuple, perm1::Tuple, perm2::Tuple) -> (t1, t2)
 
-Split a flat tuple into two groups, returned as a pair of tuples.
-
-The first form splits `t` in order, taking the first `length1` entries as `t1`
-and the remaining entries as `t2`. The second form gathers the entries of `t` at
-the two index groups `group1` and `group2`, returning `p1 = t[group1...]` and
-`p2 = t[group2...]`.
+Split `t` into two tuples. The first form takes the first `length1` entries as `t1` and the rest
+as `t2`. The second form returns `t1 = t[perm1...]` and `t2 = t[perm2...]`.
 """
 function bipartition(t::Tuple, length1::Val)
     bt = bituple(t, length1)
     return bt.t1, bt.t2
 end
-function bipartition(t::Tuple, group1::Tuple, group2::Tuple)
-    return map(i -> t[i], group1), map(i -> t[i], group2)
+function bipartition(t::Tuple, perm1::Tuple, perm2::Tuple)
+    return map(i -> t[i], perm1), map(i -> t[i], perm2)
 end
-# Split `t` by the two groups of a `BiTuple`.
-bipartition(t::Tuple, bt::BiTuple) = bipartition(t, bt.t1, bt.t2)
 
 # Whether `perm_codomain` and `perm_domain` together form a valid bipartitioned permutation.
 isbiperm(perm_codomain, perm_domain) = isperm((perm_codomain..., perm_domain...))

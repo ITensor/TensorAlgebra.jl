@@ -19,7 +19,7 @@ using Test: @test, @testset
             [
                 :AbstractAlgorithm, :add!, :AddBroadcasted,
                 :addends, :allocate_output, :allocate_project, :arguments, :axes,
-                :bipartition, :bipartition_axes, :biperm, :bipermutedims,
+                :bipartition, :biperm, :bipermutedims,
                 :bipermutedims!, :bipermutedimsadd!, :bipermutedimsconj,
                 :bipermutedimsconjadd!, :bipermutedimsop, :bipermutedimsopadd!, :BiTuple,
                 :bituple,
