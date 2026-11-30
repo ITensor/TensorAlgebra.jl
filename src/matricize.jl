@@ -278,8 +278,8 @@ isoutputview(f, args...) = false
     unmatricize(m, axes_codomain, axes_domain) -> a
 
 Unfold the matrix `m` into an array with axes `(axes_codomain..., conj.(axes_domain)...)`,
-undoing [`matricize`](@ref) with the dimensions in order. The result may share `m`'s memory, so
-treat it as read-only.
+undoing [`matricize`](@ref) with the dimensions in order. The result may share
+`m`'s memory.
 
 See also [`unmatricizeview`](@ref), [`unmatricizecopy`](@ref), [`unmatricizeadd!`](@ref).
 """
