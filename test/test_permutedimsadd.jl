@@ -94,14 +94,41 @@ end
     end
     @testset "permuteddims dispatch" begin
         a = randn(2, 3, 4)
-        # An `AbstractArray` gets a `Base.PermutedDimsArray` view.
-        @test permuteddims(a, (3, 1, 2)) isa PermutedDimsArray
+        # An `AbstractArray` gets a `TensorAlgebra.PermutedDimsArray` view.
+        @test permuteddims(a, (3, 1, 2)) isa TensorAlgebra.PermutedDimsArray
         @test permuteddims(a, (3, 1, 2)) == permutedims(a, (3, 1, 2))
         # Any other operand gets a generic `PermutedDims` node wrapping it unchanged.
         x = NotAnArray(a)
         p = permuteddims(x, (3, 1, 2))
         @test p isa PermutedDims
         @test parent(p) === x
+    end
+    @testset "TensorAlgebra.PermutedDimsArray (arraytype=$arrayt)" for arrayt in
+        (Array, JLArray)
+        dev = adapt(arrayt)
+        a = dev(randn(2, 3, 4))
+        perm = (3, 1, 2)
+        p = TensorAlgebra.PermutedDimsArray(a, perm)
+        @test parent(p) === a
+        @test size(p) == (4, 2, 3)
+        @test axes(p) == map(Base.OneTo, (4, 2, 3))
+        @test similar(p) isa arrayt{Float64, 3}
+        @test size(similar(p)) == size(p)
+        @test copy(p) isa arrayt{Float64, 3}
+        @test copy(p) == permutedims(a, perm)
+        dest = dev(zeros(4, 2, 3))
+        @test copyto!(dest, p) === dest
+        @test dest == permutedims(a, perm)
+        @test 2 .* p .+ p isa arrayt{Float64, 3}
+        @test 2 .* p .+ p ≈ 3 * permutedims(a, perm)
+        @test_throws ArgumentError TensorAlgebra.PermutedDimsArray(a, (1, 1, 2))
+        @test_throws ArgumentError TensorAlgebra.PermutedDimsArray(a, (2, 1))
+        if arrayt === Array
+            @test p == permutedims(a, perm)
+            @test p[4, 1, 2] == a[1, 2, 4]
+            p[4, 1, 2] = 7
+            @test a[1, 2, 4] == 7
+        end
     end
     @testset "bipermutedimsopadd! unwraps PermutedDims src (arraytype=$arrayt)" for arrayt in
         (

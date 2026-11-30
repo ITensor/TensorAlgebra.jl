@@ -4,18 +4,70 @@ using StridedViews: StridedViews as SV
 """
     permuteddims(a, perm)
 
-Lazy `permutedims`. For an `AbstractArray` this is a `Base.PermutedDimsArray` view, and for any
-other operand it is a [`PermutedDims`](@ref) wrapper.
+Lazy `permutedims`. For an `AbstractArray` this is a [`PermutedDimsArray`](@ref) view, and for
+any other operand it is a [`PermutedDims`](@ref) wrapper.
 """
 permuteddims(a::AbstractArray, perm) = PermutedDimsArray(a, perm)
 permuteddims(a, perm) = PermutedDims(a, perm)
 
 """
+    PermutedDimsArray(parent::AbstractArray, perm)
+
+Lazy view of `parent` with its dimensions permuted by `perm`, constructed by
+[`permuteddims`](@ref). Unlike `Base.PermutedDimsArray`, `perm` is stored in a field rather
+than a type parameter, so it constructs cheaply from a runtime permutation.
+"""
+struct PermutedDimsArray{T, N, P <: AbstractArray{T, N}} <: AbstractArray{T, N}
+    parent::P
+    perm::NTuple{N, Int}
+    iperm::NTuple{N, Int}
+    function PermutedDimsArray(parent::AbstractArray{T, N}, perm) where {T, N}
+        (length(perm) == N && isperm(perm)) || throw(
+            ArgumentError("$perm is not a valid permutation of dimensions 1:$N")
+        )
+        perm′ = NTuple{N, Int}(perm)
+        return new{T, N, typeof(parent)}(parent, perm′, invperm(perm′))
+    end
+end
+
+Base.parent(a::PermutedDimsArray) = a.parent
+
+Base.axes(a::PermutedDimsArray) = map(d -> axes(parent(a), d), a.perm)
+Base.size(a::PermutedDimsArray) = map(d -> size(parent(a), d), a.perm)
+
+@inline function Base.getindex(a::PermutedDimsArray{<:Any, N}, I::Vararg{Int, N}) where {N}
+    @boundscheck checkbounds(a, I...)
+    return @inbounds parent(a)[map(d -> I[d], a.iperm)...]
+end
+@inline function Base.setindex!(
+        a::PermutedDimsArray{<:Any, N}, value, I::Vararg{Int, N}
+    ) where {N}
+    @boundscheck checkbounds(a, I...)
+    @inbounds parent(a)[map(d -> I[d], a.iperm)...] = value
+    return a
+end
+
+function Base.similar(a::PermutedDimsArray, ::Type{T}, dims::Dims) where {T}
+    return similar(parent(a), T, dims)
+end
+
+Base.copy(a::PermutedDimsArray) = permutedims(parent(a), a.perm)
+function Base.copyto!(dest::AbstractArray, src::PermutedDimsArray)
+    return permutedims!(dest, parent(src), src.perm)
+end
+
+function Base.Broadcast.BroadcastStyle(
+        ::Type{<:PermutedDimsArray{<:Any, <:Any, P}}
+    ) where {P}
+    return Base.Broadcast.BroadcastStyle(P)
+end
+
+"""
     PermutedDims(parent, perm)
 
-Lazy permuted-dims wrapper of `parent` by the permutation `perm`. Unlike
-`Base.PermutedDimsArray`, `perm` is stored in a field rather than a type parameter, so it
-constructs cheaply from a runtime permutation.
+Lazy permuted-dims wrapper of a non-`AbstractArray` `parent` (such as a `TensorMap`) by the
+permutation `perm`, constructed by [`permuteddims`](@ref). An `AbstractArray` is wrapped in a
+[`PermutedDimsArray`](@ref) instead.
 """
 struct PermutedDims{P, Perm}
     parent::P
@@ -85,7 +137,7 @@ function _bipermutedimsconjadd!(
     )
 end
 function _bipermutedimsconjadd!(
-        dest, isconj::Bool, src::Union{PermutedDimsArray, PermutedDims},
+        dest, isconj::Bool, src::Union{PermutedDimsArray, Base.PermutedDimsArray, PermutedDims},
         perm_codomain, perm_domain, α::Number, β::Number
     )
     w = permuteddims_perm(src)
@@ -115,8 +167,8 @@ end
     return dest
 end
 
-permuteddims_perm(::PermutedDimsArray{<:Any, <:Any, perm}) where {perm} = perm
-permuteddims_perm(a::PermutedDims) = a.perm
+permuteddims_perm(::Base.PermutedDimsArray{<:Any, <:Any, perm}) where {perm} = perm
+permuteddims_perm(a::Union{PermutedDimsArray, PermutedDims}) = a.perm
 
 # `x -> α * conj(x)` or `x -> α * x`, with the choice made at run time so one compiled kernel
 # serves both.

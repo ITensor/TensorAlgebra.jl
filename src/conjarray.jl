@@ -72,6 +72,10 @@ function Base.copyto!(dest::ConjArray, src::ConjArray)
     copyto!(parent(dest), parent(src))
     return dest
 end
+function Base.copyto!(dest::ConjArray, src::PermutedDimsArray)
+    permutedimsconjadd!(parent(dest), true, parent(src), src.perm, true, false)
+    return dest
+end
 function Base.fill!(a::ConjDenseArray, value)
     fill!(parent(a), conj(value))
     return a
