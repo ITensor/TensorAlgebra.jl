@@ -10,9 +10,9 @@ abstract type AbstractAlgorithm end
 """
     TensorAlgebra.select_algorithm(f, alg, args::Tuple)
 
-Resolve the algorithm operation `f` should run with on `args`. An `alg` of `nothing` defers to
-[`TensorAlgebra.default_algorithm`](@ref), an `AbstractAlgorithm` passes through unchanged, and
-anything else is an error.
+The algorithm that `f` uses for the arguments `args`, given the `alg` the caller passed. An `alg`
+of `nothing` gives [`TensorAlgebra.default_algorithm`](@ref), an `AbstractAlgorithm` is returned
+unchanged, and anything else is an error.
 """
 select_algorithm(f, ::Nothing, args::Tuple) = default_algorithm(f, args)
 select_algorithm(f, alg::AbstractAlgorithm, args::Tuple) = alg
@@ -24,8 +24,9 @@ end
     TensorAlgebra.default_algorithm(f, args::Tuple)
     TensorAlgebra.default_algorithm(f, Args::Type{<:Tuple})
 
-The algorithm operation `f` runs with on `args` when the caller names none. Overload it on the
-arguments or on their types: the form taking the arguments forwards to the type form by default.
+The algorithm that `f` uses for the arguments `args` when the caller doesn't pass one. Overload it
+on the arguments or on their types: the form taking the arguments forwards to the type form by
+default.
 """
 default_algorithm(f, args::Tuple) = default_algorithm(f, typeof(args))
 function default_algorithm(f, Args::Type{<:Tuple})
