@@ -20,12 +20,11 @@ function contractpermconjadd!(
         isconj1, a1, perm1_codomain, perm1_domain,
         isconj2, a2, perm2_codomain, perm2_domain
     )
-    (; swap, contracted) = matricized_layout(
+    (; swap, contracted1, contracted2) = matricized_contract_layout(
         a_dest, invperm_codomain, invperm_domain,
         isconj1, a1, perm1_codomain, perm1_domain,
         isconj2, a2, perm2_codomain, perm2_domain
     )
-    contracted1, contracted2 = contracted
     if swap
         _contractpermconjadd_matricized!(
             a_dest, invperm_domain, invperm_codomain,
@@ -44,11 +43,11 @@ function contractpermconjadd!(
     return a_dest
 end
 
-# The layout of a matricized contraction that copies the fewest elements, to matricize the
-# operands and to write the destination. The product is `a1 * a2`, or with `swap` the transposed
-# `a2 * a1`, and the contracted legs are in `a1`'s or in `a2`'s storage order. Inlined, since the
-# call alone measurably slows down small contractions.
-@inline function matricized_layout(
+# The layout of a matricized contraction that copies the fewest elements. With `swap` the
+# product is `a2 * a1` instead of `a1 * a2`, and `contracted1` and `contracted2` are the
+# contracted legs of `a1` and `a2`, both in `a1`'s or both in `a2`'s storage order. Inlined, since
+# the call alone measurably slows down small contractions.
+@inline function matricized_contract_layout(
         a_dest, perm_dest_codomain, perm_dest_domain,
         isconj1, a1, open1, contracted1,
         isconj2, a2, contracted2, open2
@@ -75,8 +74,11 @@ end
             cost(unmatricizeadd!, a_dest, split_dest...)
     end
     i = argmin(costs)
-    contracted = isodd(i) ? (contracted1, contracted2) : (contracted1_alt, contracted2_alt)
-    return (; swap = i > 2, contracted)
+    return (;
+        swap = i > 2,
+        contracted1 = isodd(i) ? contracted1 : contracted1_alt,
+        contracted2 = isodd(i) ? contracted2 : contracted2_alt,
+    )
 end
 
 # The number of elements copied to matricize `a`, or to write the destination, through one split.
