@@ -93,7 +93,7 @@ LinearAlgebra.dot(a::DenseArray, b::ConjDenseArray) = conj(LinearAlgebra.dot(b, 
 function Base.mapreduce(f, op, a::ConjDenseArray; kwargs...)
     return mapreduce(f ∘ conj, op, parent(a); kwargs...)
 end
-Base.permutedims(a::ConjArray, perm) = permutedims(a, perm)
+Base.permutedims(a::ConjArray, perm) = TensorAlgebra.permutedims(a, perm)
 
 Base.show(io::IO, a::ConjArray) = print(io, "conjed(", parent(a), ")")
 function Base.show(io::IO, mime::MIME"text/plain", a::ConjArray)

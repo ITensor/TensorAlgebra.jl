@@ -22,24 +22,27 @@ trivialrange(::Type{<:AbstractUnitRange}, n::Integer) = Base.OneTo(n)
 """
     bipermutedimsop(op, src, perm_codomain, perm_domain; alg = nothing) -> dest
 
-Return `op.(permutedims(src, (perm_codomain..., perm_domain...)))` in new storage, split into
-the codomain `perm_codomain` and the domain `perm_domain`. `op` is `identity` or `conj`.
+Return `op.(permutedims(src, (perm_codomain..., perm_domain...)))` in new storage, with the
+dimensions `perm_codomain` in the codomain and `perm_domain` in the domain. `op` is `identity`
+or `conj`.
 
 See also [`bipermutedimsconj`](@ref).
 """
 function bipermutedimsop(op, src, perm_codomain, perm_domain; kwargs...)
     return bipermutedimsconj(_isconj(op), src, perm_codomain, perm_domain; kwargs...)
 end
+
 """
     bipermutedimsconj(isconj::Bool, src, perm_codomain, perm_domain; alg = nothing,
                       allocator = TensorAlgebra.DefaultAllocator()) -> dest
 
-Return `permutedims(src, (perm_codomain..., perm_domain...))` in new storage, split into the
-codomain `perm_codomain` and the domain `perm_domain`, with `src` conjugated when `isconj` is
-`true`. `alg` is the [`PermuteAlgorithm`](@ref), and the new storage comes from
-[`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator). Array types
-customize the output by overloading
-`allocate_output(bipermutedimsconj, isconj, src, perm_codomain, perm_domain; allocator)`.
+Return `op.(permutedims(src, (perm_codomain..., perm_domain...)))` in new storage,
+where `op = isconj ? conj : identity`, with the dimensions `perm_codomain` in the
+codomain and `perm_domain` in the domain. `alg` is the [`PermuteAlgorithm`](@ref), and the new
+storage comes from
+[`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator). Overload
+`allocate_output(bipermutedimsconj, isconj, src, perm_codomain, perm_domain; allocator)` to
+customize the output.
 
 See also [`bipermutedimsop`](@ref).
 """
@@ -74,11 +77,12 @@ permutedimsop(op, src, perm; kwargs...) = bipermutedimsop(op, src, perm, (); kwa
 function permutedimsop(op, src, perm_codomain, perm_domain; kwargs...)
     return bipermutedimsop(op, src, perm_codomain, perm_domain; kwargs...)
 end
+
 """
     permutedimsconj(isconj::Bool, src, perm; alg = nothing) -> dest
     permutedimsconj(isconj::Bool, src, perm_codomain, perm_domain; alg = nothing) -> dest
 
-Return `permutedims(src, perm)` in new storage, with `src` conjugated when `isconj` is `true`.
+Return `op.(permutedims(src, perm))` in new storage, where `op = isconj ? conj : identity`.
 The permutation is either flat or split into `perm_codomain` and `perm_domain`, as in
 [`bipermutedimsconj`](@ref).
 """
@@ -93,9 +97,8 @@ end
     allocate_output(f, args...; allocator = TensorAlgebra.DefaultAllocator())
 
 Allocate the destination that `f` writes its result into when called with `args`, with its
-storage from exactly `allocator` through [`similar_map`](@ref). Array types overload it to
-choose the type of the output. Algorithms pass their [`TensorAlgebra.allocator`](@ref) for
-temporaries.
+storage from exactly `allocator` through [`similar_map`](@ref). Algorithms pass their
+[`TensorAlgebra.allocator`](@ref) for temporaries.
 """
 function allocate_output end
 
@@ -111,30 +114,23 @@ end
 
 """
     bipermutedims(a, perm_codomain, perm_domain; alg = nothing)
-    bipermutedims(a, biperm::BiTuple; alg = nothing)
 
-Return `permutedims(a, (perm_codomain..., perm_domain...))` in new storage, split into the
-codomain `perm_codomain` and the domain `perm_domain`.
+Return `permutedims(a, (perm_codomain..., perm_domain...))` in new storage, with the
+dimensions `perm_codomain` in the codomain and `perm_domain` in the domain.
 
 See also [`bipermutedimsconj`](@ref).
 """
 function bipermutedims(a, perm1, perm2; kwargs...)
     return bipermutedimsconj(false, a, perm1, perm2; kwargs...)
 end
+
 """
     bipermutedims!(dest, a, perm_codomain, perm_domain; alg = nothing)
-    bipermutedims!(dest, a, biperm::BiTuple; alg = nothing)
 
 In-place counterpart of [`bipermutedims`](@ref): write the permuted `a` into `dest`.
 """
 function bipermutedims!(a_dest, a_src, perm1, perm2; kwargs...)
     return bipermutedimsconjadd!(a_dest, false, a_src, perm1, perm2, true, false; kwargs...)
-end
-function bipermutedims(a, biperm::BiTuple; kwargs...)
-    return bipermutedims(a, biperm.t1, biperm.t2; kwargs...)
-end
-function bipermutedims!(a_dest, a_src, biperm::BiTuple; kwargs...)
-    return bipermutedims!(a_dest, a_src, biperm.t1, biperm.t2; kwargs...)
 end
 
 # =====================================  matricize  ========================================
@@ -145,20 +141,21 @@ end
 
 Matricize `op.(a)`, fusing the codomain dimensions `perm_codomain` into rows and the domain
 dimensions `perm_domain` into columns. `op` is `identity` or `conj`. The result may share
-`a`'s memory, so treat it as read-only.
+`a`'s memory.
 
 See also [`matricizeconj`](@ref) and [`unmatricize`](@ref).
 """
 function matricizeop(op, a, perm_codomain, perm_domain; kwargs...)
     return matricizeconj(_isconj(op), a, perm_codomain, perm_domain; kwargs...)
 end
+
 """
     matricizeconj(isconj::Bool, a, perm_codomain, perm_domain; alg = nothing,
                   allocator = TensorAlgebra.DefaultAllocator()) -> m
 
-Matricize `a`, conjugated when `isconj` is `true`, with the dimensions `perm_codomain` as rows
-and `perm_domain` as columns. When it copies, `alg` is the [`PermuteAlgorithm`](@ref), and the
-new storage comes from
+Matricize `op.(a)`, where `op = isconj ? conj : identity`, with the dimensions
+`perm_codomain` as rows and `perm_domain` as columns. The result may share `a`'s memory. When it
+copies, `alg` is the [`PermuteAlgorithm`](@ref), and the new storage comes from
 [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator).
 
 See also [`matricizeop`](@ref), [`matricizeconjview`](@ref), [`matricizeconj!`](@ref).
@@ -200,13 +197,15 @@ See also [`matricizeconjcopy`](@ref).
 function matricizeopcopy(op, a, perm_codomain, perm_domain; kwargs...)
     return matricizeconjcopy(_isconj(op), a, perm_codomain, perm_domain; kwargs...)
 end
+
 """
     matricizeconjcopy(isconj::Bool, a, perm_codomain, perm_domain; alg = nothing,
                       allocator = TensorAlgebra.DefaultAllocator()) -> m
 
-Matricize `a`, conjugated when `isconj` is `true`, into new storage that the caller owns, from
-[`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator). Array types
-customize it through [`allocate_output`](@ref) and [`matricizeconj!`](@ref).
+Matricize `op.(a)` into new storage that the caller owns,
+where `op = isconj ? conj : identity`, from
+[`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator). Customize it
+through [`allocate_output`](@ref) and [`matricizeconj!`](@ref).
 
 See also [`matricizeopcopy`](@ref).
 """
@@ -235,11 +234,12 @@ See also [`matricizeconjview`](@ref).
 function matricizeopview(op, a, perm_codomain, perm_domain)
     return matricizeconjview(_isconj(op), a, perm_codomain, perm_domain)
 end
+
 """
     matricizeconjview(isconj::Bool, a, perm_codomain, perm_domain) -> m
 
-Matricize `a`, conjugated when `isconj` is `true`, as a matrix sharing `a`'s memory. Array
-types overload this for the arguments where [`isoutputview`](@ref) returns `true`.
+Matricize `op.(a)` as a matrix sharing `a`'s memory, where `op = isconj ? conj : identity`.
+Overload this for the arguments where [`isoutputview`](@ref) returns `true`.
 
 See also [`matricizeopview`](@ref).
 """
@@ -257,11 +257,12 @@ See also [`matricizeconj!`](@ref).
 function matricizeop!(dest, op, a, perm_codomain, perm_domain; kwargs...)
     return matricizeconj!(dest, _isconj(op), a, perm_codomain, perm_domain; kwargs...)
 end
+
 """
     matricizeconj!(dest, isconj::Bool, a, perm_codomain, perm_domain; alg = nothing) -> dest
 
-Write the matricization of `a`, conjugated when `isconj` is `true`, into the matrix `dest`.
-Array types overload this together with
+Write the matricization of `op.(a)` into the matrix `dest`,
+where `op = isconj ? conj : identity`. Overload this together with
 `allocate_output(matricizeconj, isconj, a, perm_codomain, perm_domain; allocator)`, which
 allocates `dest`, and forward the keyword arguments to the permutation.
 
@@ -282,20 +283,14 @@ function allocate_output(
     )
 end
 
-# ==================================  isoutputview  ======================================
 """
-    isoutputview(matricizeconj, isconj::Bool, a, perm_codomain, perm_domain) -> Bool
-    isoutputview(unmatricize, m, axes_codomain, axes_domain) -> Bool
+    isoutputview(f, args...) -> Bool
 
-Whether `matricizeconj` (or `unmatricize`) returns an array sharing its input's memory for these
-arguments. Defaults to `false`. Array types overload it together with
-[`matricizeconjview`](@ref) (or [`unmatricizeview`](@ref)).
+Whether `f` called with `args` returns a result sharing memory with its input. Defaults to
+`false`. Overload it together with the function that builds the view, such as
+[`matricizeconjview`](@ref) or [`unmatricizeview`](@ref).
 """
-function isoutputview(
-        ::typeof(matricizeconj), isconj::Bool, a, perm_codomain, perm_domain
-    )
-    return false
-end
+isoutputview(f, args...) = false
 
 # =====================================  unmatricize  ======================================
 
@@ -303,8 +298,8 @@ end
     unmatricize(m, axes_codomain, axes_domain; alg = nothing) -> a
 
 Unfold the matrix `m` into an array with axes `(axes_codomain..., conj.(axes_domain)...)`,
-undoing [`matricize`](@ref) with the dimensions in order. The result may share `m`'s memory, so
-treat it as read-only.
+undoing [`matricize`](@ref) with the dimensions in order. The result may share
+`m`'s memory.
 
 See also [`unmatricizeview`](@ref), [`unmatricizecopy`](@ref), [`unmatricizeadd!`](@ref).
 """
@@ -319,9 +314,9 @@ end
                     allocator = TensorAlgebra.DefaultAllocator()) -> a
 
 Unfold the matrix `m` like [`unmatricize`](@ref), into new storage from
-[`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator). Array types
-customize it through `allocate_output(unmatricize, m, axes_codomain, axes_domain; allocator)`
-and [`unmatricizeadd!`](@ref).
+[`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator). Customize it
+through `allocate_output(unmatricize, m, axes_codomain, axes_domain; allocator)` and
+[`unmatricizeadd!`](@ref).
 """
 function unmatricizecopy(
         m, axes_codomain, axes_domain; allocator = DefaultAllocator(), kwargs...
@@ -336,35 +331,19 @@ end
 """
     unmatricizeview(m, axes_codomain, axes_domain) -> a
 
-Unfold the matrix `m` like [`unmatricize`](@ref), as an array sharing `m`'s memory. Array types
-overload this for the arguments where [`isoutputview`](@ref) returns `true`, and
+Unfold the matrix `m` like [`unmatricize`](@ref), as an array sharing `m`'s memory. Overload this
+for the arguments where [`isoutputview`](@ref) returns `true`, and
 [`unmatricizeadd!`](@ref) reads the matrix through it.
 """
 function unmatricizeview(m, axes_codomain, axes_domain)
     return throw(MethodError(unmatricizeview, (m, axes_codomain, axes_domain)))
 end
 
-function isoutputview(::typeof(unmatricize), m, axes_codomain, axes_domain)
-    return false
-end
-
-"""
-    bipartition_axes(t::Tuple, length1::Val) -> (axes_codomain, axes_domain)
-    bipartition_axes(t::Tuple, group1::Tuple, group2::Tuple) -> (axes_codomain, axes_domain)
-
-Split the axes `t` like [`bipartition`](@ref), with the domain axes conjugated into the form
-[`unmatricize`](@ref) and [`similar_map`](@ref) take.
-"""
-function bipartition_axes(t::Tuple, split...)
-    axes_codomain, axes_domain = bipartition(t, split...)
-    return axes_codomain, conj.(axes_domain)
-end
-
 """
     unmatricizeadd!(a_dest, m, perm_codomain, perm_domain, α, β; alg = nothing) -> a_dest
 
 `a_dest = β * a_dest + α * a`, where `a` is the array whose matricization with
-`(perm_codomain, perm_domain)` is `m`. Array types overload this together with
+`(perm_codomain, perm_domain)` is `m`. Overload this together with
 `allocate_output(unmatricize, m, axes_codomain, axes_domain; allocator)`, which allocates
 `a_dest`, and forward the keyword arguments to the permutation.
 """
@@ -377,8 +356,8 @@ function unmatricizeadd!(
     biperm_src = BiTuple(perm_codomain, perm_domain)
     ndims(a_dest) == length(biperm_src) ||
         throw(ArgumentError("destination does not match permutation"))
-    axes_codomain, axes_domain = bipartition_axes(axes(a_dest), biperm_src)
-    a_perm = unmatricizeview(m, axes_codomain, axes_domain)
+    axes_codomain, axes_domain = bipartition(axes(a_dest), perm_codomain, perm_domain)
+    a_perm = unmatricizeview(m, axes_codomain, conj.(axes_domain))
     biperm_dest = invperm(biperm_src)
     return bipermutedimsconjadd!(
         a_dest,
@@ -396,7 +375,8 @@ end
     unmatricize!(a_dest, m, perm_codomain, perm_domain; alg = nothing) -> a_dest
     unmatricize!(a_dest, m, ndims_codomain::Val; alg = nothing) -> a_dest
 
-Overwrite `a_dest` with the array whose matricization with the same arguments is `m`.
+Overwrite `a_dest` with the array whose matricization with `(perm_codomain, perm_domain)` is
+`m`.
 
 See also [`unmatricizeadd!`](@ref).
 """
@@ -411,9 +391,10 @@ function unmatricize!(a_dest, m, ndims_codomain::Val; kwargs...)
 end
 
 # ================================  dense (reshape) hooks  ===================================
-# Only a `DenseArray` declares a view, since reshaping any other array gives a wrapper that `mul!`
-# does not send to BLAS, and that is slow to read. The view is the reshape when the dimensions are
-# already in order, and its `transpose`, or `adjoint` when conjugating, at the swapped split.
+# A `DenseArray` is matricized as a view: the reshape when the dimensions are already in order,
+# and its `transpose`, or `adjoint` when conjugating, at the swapped split. Other arrays are copied
+# by default, since their reshape is a wrapper that `mul!` doesn't send to BLAS and that is slow
+# to read.
 function isoutputview(
         ::typeof(matricizeconj), isconj::Bool, a::DenseArray, perm_codomain, perm_domain
     )

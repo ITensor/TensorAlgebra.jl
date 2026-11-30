@@ -52,12 +52,9 @@ for f in (
             end
             F = MatrixAlgebraKit.$(Symbol(f, :!))(A_mat; kwargs...)
             allocator_reset!(temporaries, checkpoint)
-            axes_codomain, axes_domain = bipartition_axes(
-                map(i -> axes(A, i), (perm_codomain..., perm_domain...)),
-                Val(length(perm_codomain))
-            )
+            axes_codomain, axes_domain = bipartition(axes(A), perm_codomain, perm_domain)
             return unmatricize_factors(
-                $f, F, axes_codomain, axes_domain; alg = permute_alg, allocator
+                $f, F, axes_codomain, conj.(axes_domain); alg = permute_alg, allocator
             )
         end
     end
@@ -87,12 +84,9 @@ for f in (
             )
             F = MatrixAlgebra.$f(A_mat; kwargs...)
             allocator_reset!(allocator, checkpoint)
-            axes_codomain, axes_domain = bipartition_axes(
-                map(i -> axes(A, i), (perm_codomain..., perm_domain...)),
-                Val(length(perm_codomain))
-            )
+            axes_codomain, axes_domain = bipartition(axes(A), perm_codomain, perm_domain)
             return unmatricize_factors(
-                $f, F, axes_codomain, axes_domain; alg = permute_alg, allocator
+                $f, F, axes_codomain, conj.(axes_domain); alg = permute_alg, allocator
             )
         end
     end
@@ -654,8 +648,8 @@ right_null
 function right_null!!(A, ndims_codomain::Val; kwargs...)
     A_mat = matricize(A, identitybiperm(ndims_codomain, Val(ndims(A)))...)
     Nᴴ = MatrixAlgebraKit.right_null!(A_mat; kwargs...)
-    _, axes_domain = bipartition_axes(axes(A), ndims_codomain)
-    return unmatricize(Nᴴ, (axes(Nᴴ, 1),), axes_domain)
+    _, axes_domain = bipartition(axes(A), ndims_codomain)
+    return unmatricize(Nᴴ, (axes(Nᴴ, 1),), conj.(axes_domain))
 end
 
 function unmatricize_factors(

@@ -62,7 +62,6 @@ end
     # The groups must partition the collection.
     @test_throws ArgumentError biperm(("a", "b", "c", "d"), ("c", "b"), ("a",))
 
-    # `bipartition` splits a collection by a biperm or by two index groups.
-    @test bipartition((10, 20, 30, 40), BiTuple((1,), (2, 3, 4))) == ((10,), (20, 30, 40))
-    @test bipartition((10, 20, 30, 40), (1,), (2, 3, 4)) == ((10,), (20, 30, 40))
+    # `bipartition` picks the entries of each permutation.
+    @test bipartition((10, 20, 30, 40), (3,), (4, 1, 2)) == ((30,), (40, 10, 20))
 end
