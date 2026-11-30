@@ -31,16 +31,7 @@ end
 
     @testset "bipermutedims (eltype=$elt)" for elt in elts
         a = randn(elt, 2, 3, 4, 5)
-        a_perm = bipermutedims(a, BiTuple((3, 1), (2, 4)))
-        @test a_perm == permutedims(a, (3, 1, 2, 4))
-
-        a = randn(elt, 2, 3, 4, 5)
         a_perm = bipermutedims(a, (3, 1), (2, 4))
-        @test a_perm == permutedims(a, (3, 1, 2, 4))
-
-        a = randn(elt, 2, 3, 4, 5)
-        a_perm = Array{elt}(undef, (4, 2, 3, 5))
-        bipermutedims!(a_perm, a, BiTuple((3, 1), (2, 4)))
         @test a_perm == permutedims(a, (3, 1, 2, 4))
 
         a = randn(elt, 2, 3, 4, 5)

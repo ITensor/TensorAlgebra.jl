@@ -96,7 +96,6 @@ end
 
 """
     bipermutedims(a, perm_codomain, perm_domain)
-    bipermutedims(a, biperm::BiTuple)
 
 Return `permutedims(a, (perm_codomain..., perm_domain...))` in new storage, with the
 dimensions `perm_codomain` in the codomain and `perm_domain` in the domain.
@@ -109,20 +108,11 @@ end
 
 """
     bipermutedims!(dest, a, perm_codomain, perm_domain)
-    bipermutedims!(dest, a, biperm::BiTuple)
 
 In-place counterpart of [`bipermutedims`](@ref): write the permuted `a` into `dest`.
 """
 function bipermutedims!(a_dest, a_src, perm1, perm2)
     return bipermutedimsconjadd!(a_dest, false, a_src, perm1, perm2, true, false)
-end
-function bipermutedims(a, biperm::BiTuple)
-    return bipermutedims(a, biperm.t1, biperm.t2)
-end
-function bipermutedims!(
-        a_dest, a_src, biperm::BiTuple
-    )
-    return bipermutedims!(a_dest, a_src, biperm.t1, biperm.t2)
 end
 
 # =====================================  matricize  ========================================
@@ -280,18 +270,6 @@ undoing [`matricize`](@ref) with the dimensions in order.
 function unmatricize end
 
 """
-    bipartition_axes(t::Tuple, length1::Val) -> (axes_codomain, axes_domain)
-    bipartition_axes(t::Tuple, group1::Tuple, group2::Tuple) -> (axes_codomain, axes_domain)
-
-Split the axes `t` like [`bipartition`](@ref), with the domain axes conjugated into the form
-[`unmatricize`](@ref) and [`similar_map`](@ref) take.
-"""
-function bipartition_axes(t::Tuple, split...)
-    axes_codomain, axes_domain = bipartition(t, split...)
-    return axes_codomain, conj.(axes_domain)
-end
-
-"""
     unmatricizeadd!(a_dest, m, perm_codomain, perm_domain, α, β) -> a_dest
 
 `a_dest = β * a_dest + α * a`, where `a` is the array whose matricization with
@@ -305,8 +283,8 @@ function unmatricizeadd!(
     biperm_src = BiTuple(perm_codomain, perm_domain)
     ndims(a_dest) == length(biperm_src) ||
         throw(ArgumentError("destination does not match permutation"))
-    axes_codomain, axes_domain = bipartition_axes(axes(a_dest), biperm_src)
-    a_perm = unmatricize(m, axes_codomain, axes_domain)
+    axes_codomain, axes_domain = bipartition(axes(a_dest), perm_codomain, perm_domain)
+    a_perm = unmatricize(m, axes_codomain, conj.(axes_domain))
     biperm_dest = invperm(biperm_src)
     return bipermutedimsconjadd!(
         a_dest,
