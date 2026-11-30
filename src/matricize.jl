@@ -35,9 +35,9 @@ end
 """
     bipermutedimsconj(isconj::Bool, src, perm_codomain, perm_domain) -> dest
 
-Return `permutedims(src, (perm_codomain..., perm_domain...))` in new storage, with the
-dimensions `perm_codomain` in the codomain and `perm_domain` in the domain, and with `src`
-conjugated when `isconj` is `true`. Overload
+Return `op.(permutedims(src, (perm_codomain..., perm_domain...)))` in new storage,
+where `op = isconj ? conj : identity`, with the dimensions `perm_codomain` in the
+codomain and `perm_domain` in the domain. Overload
 `allocate_output(bipermutedimsconj, isconj, src, perm_codomain, perm_domain)` to customize the
 output.
 
@@ -71,7 +71,7 @@ end
     permutedimsconj(isconj::Bool, src, perm) -> dest
     permutedimsconj(isconj::Bool, src, perm_codomain, perm_domain) -> dest
 
-Return `permutedims(src, perm)` in new storage, with `src` conjugated when `isconj` is `true`.
+Return `op.(permutedims(src, perm))` in new storage, where `op = isconj ? conj : identity`.
 The permutation is either flat or split into `perm_codomain` and `perm_domain`, as in
 [`bipermutedimsconj`](@ref).
 """
@@ -145,8 +145,9 @@ end
 """
     matricizeconj(isconj::Bool, a, perm_codomain, perm_domain) -> m
 
-Matricize `a`, conjugated when `isconj` is `true`, with the dimensions `perm_codomain` as rows
-and `perm_domain` as columns. The result may share `a`'s memory, so treat it as read-only.
+Matricize `op.(a)`, where `op = isconj ? conj : identity`, with the dimensions
+`perm_codomain` as rows and `perm_domain` as columns. The result may share `a`'s memory, so
+treat it as read-only.
 
 See also [`matricizeop`](@ref), [`matricizeconjview`](@ref), [`matricizeconj!`](@ref).
 """
@@ -191,8 +192,9 @@ end
 """
     matricizeconjcopy(isconj::Bool, a, perm_codomain, perm_domain) -> m
 
-Matricize `a`, conjugated when `isconj` is `true`, into new storage that the caller owns. Array
-types customize it through [`allocate_output`](@ref) and [`matricizeconj!`](@ref).
+Matricize `op.(a)` into new storage that the caller owns,
+where `op = isconj ? conj : identity`. Customize it through [`allocate_output`](@ref) and
+[`matricizeconj!`](@ref).
 
 See also [`matricizeopcopy`](@ref).
 """
@@ -219,8 +221,8 @@ end
 """
     matricizeconjview(isconj::Bool, a, perm_codomain, perm_domain) -> m
 
-Matricize `a`, conjugated when `isconj` is `true`, as a matrix sharing `a`'s memory. Overload
-this for the arguments where [`isoutputview`](@ref) returns `true`.
+Matricize `op.(a)` as a matrix sharing `a`'s memory, where `op = isconj ? conj : identity`.
+Overload this for the arguments where [`isoutputview`](@ref) returns `true`.
 
 See also [`matricizeopview`](@ref).
 """
@@ -242,8 +244,8 @@ end
 """
     matricizeconj!(dest, isconj::Bool, a, perm_codomain, perm_domain) -> dest
 
-Write the matricization of `a`, conjugated when `isconj` is `true`, into the matrix `dest`.
-Overload this together with
+Write the matricization of `op.(a)` into the matrix `dest`,
+where `op = isconj ? conj : identity`. Overload this together with
 `allocate_output(matricizeconj, isconj, a, perm_codomain, perm_domain)`, which allocates `dest`.
 
 See also [`matricizeop!`](@ref).
