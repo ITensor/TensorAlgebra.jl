@@ -71,40 +71,6 @@ function SV.StridedView(a::PermutedDimsArray{<:Any, <:Any, <:AbstractArray})
     return Base.permutedims(SV.StridedView(parent(a)), a.perm)
 end
 
-# As for `Base.PermutedDimsArray`, a full reduction with a commutative operation reduces the
-# parent directly. This also keeps it a single kernel on a GPU parent rather than falling back
-# to scalar indexing.
-const CommutativeOps = Union{
-    typeof(+), typeof(Base.add_sum), typeof(min), typeof(max), typeof(Base._extrema_rf),
-    typeof(|), typeof(&),
-}
-function Base._mapreduce_dim(
-        f, op::CommutativeOps, ::Base._InitialValue, a::PermutedDimsArray, ::Colon
-    )
-    return mapreduce(f, op, parent(a))
-end
-function Base._mapreduce_dim(
-        f::typeof(identity), op::Union{typeof(Base.mul_prod), typeof(*)},
-        ::Base._InitialValue, a::PermutedDimsArray{<:Union{Real, Complex}}, ::Colon
-    )
-    return mapreduce(f, op, parent(a))
-end
-
-# Compare through a broadcast, as GPUArrays does for GPU arrays, so a GPU parent is compared
-# with a kernel rather than by scalar indexing. The other operand is restricted to a
-# `DenseArray` (which includes GPU arrays) to avoid ambiguities with methods such as
-# SparseArrays' `==(::ReadOnly, ::AbstractVector)`.
-function Base.:(==)(a::PermutedDimsArray, b::PermutedDimsArray)
-    return permuteddims_isequal(a, b)
-end
-Base.:(==)(a::PermutedDimsArray, b::DenseArray) = permuteddims_isequal(a, b)
-Base.:(==)(a::DenseArray, b::PermutedDimsArray) = permuteddims_isequal(a, b)
-function permuteddims_isequal(a, b)
-    axes(a) == axes(b) || return false
-    bc = Base.Broadcast.instantiate(Base.Broadcast.broadcasted(==, a, b))
-    return mapreduce(identity, &, bc; init = true)
-end
-
 # ---------------------------------------------------------------------------- #
 # bipermutedimsconjadd!
 # ---------------------------------------------------------------------------- #

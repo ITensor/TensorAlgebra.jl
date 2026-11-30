@@ -131,8 +131,8 @@ Base.axes(a::NotAnArray, d::Int) = axes(a.parent, d)
         @test 2 .* p .+ p ≈ 3 * permutedims(a, perm)
         @test_throws ArgumentError TA.PermutedDimsArray(a, (1, 1, 2))
         @test_throws ArgumentError TA.PermutedDimsArray(a, (2, 1))
-        # Comparisons and full reductions go through the parent or a broadcast, so they don't
-        # scalar index a GPU parent.
+        # On a GPU parent, comparisons and reductions run as kernels rather than by scalar
+        # indexing.
         @test p == permutedims(a, perm)
         @test permutedims(a, perm) == p
         @test p == TA.PermutedDimsArray(permutedims(a, (2, 1, 3)), (3, 2, 1))
@@ -141,7 +141,11 @@ Base.axes(a::NotAnArray, d::Int) = axes(a.parent, d)
         @test sum(p) ≈ sum(Array(a))
         @test maximum(p) == maximum(Array(a))
         @test mapreduce(abs2, +, p) ≈ sum(abs2, Array(a))
+        @test Array(sum(p; dims = 2)) ≈ sum(permutedims(Array(a), perm); dims = 2)
         if arrayt === Array
+            # A reduction visits the elements in the view's order, so it is correct for an
+            # operation that is not commutative.
+            @test mapreduce(x -> [x], vcat, p) == vec(permutedims(a, perm))
             @test isstrided(p)
             @test StridedView(p) == permutedims(a, perm)
             @test p[4, 1, 2] == a[1, 2, 4]
