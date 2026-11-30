@@ -83,8 +83,7 @@ end
 """
     allocate_output(f, args...)
 
-Allocate the destination that `f` writes its result into when called with `args`. Overload it
-to choose the type of the output.
+Allocate the destination that `f` writes its result into when called with `args`.
 """
 function allocate_output end
 
