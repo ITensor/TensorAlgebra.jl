@@ -19,7 +19,7 @@ using Test: @test, @testset
             [
                 :AbstractAlgorithm, :add!, :AddBroadcasted,
                 :addends, :allocate_output, :allocate_project, :arguments, :axes,
-                :bipartition, :bipartition_axes, :biperm, :bipermutedims,
+                :bipartition, :bipartition_axes, :bipermutedims,
                 :bipermutedims!, :bipermutedimsopadd!, :cat_axis, :cat_similar,
                 :check_input, :concatenate, :concatenate!, :ConjBroadcasted,
                 :contractadd!, :ContractAlgorithm, :contractopadd!, :contractperm,
