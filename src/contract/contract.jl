@@ -1,7 +1,6 @@
 # TODO: Add `contract!!` definitions as pass-throughs to `contract!`.
 # TODO: Add `scaledcontract(a1, labels1, a2, labels2, α) = α * contract(a1, labels1, a2, labels2)`.
 
-# contract (labels)
 """
     contract(a1, labels1, a2, labels2; alg = nothing) -> a_dest, labels_dest
 
@@ -28,8 +27,6 @@ true
 See also [`contractalign`](@ref) to name the output dimensions and get back just the array.
 """
 function contract(a1, labels1, a2, labels2; kwargs...)
-    # Optionally convert the labels to a representation cheaper to run the bookkeeping on (see
-    # `label_type`). `encode_contraction_labels`/`decode_contraction_labels` are no-ops unless the label type opts in.
     l1, l2 = encode_contraction_labels(labels1, labels2)
     l_dest = contract_labels(l1, l2)
     a_dest = contractalign(l_dest, a1, l1, a2, l2; kwargs...)
@@ -58,8 +55,8 @@ function contractalign(
     t1 = ntuple(i -> labels1[i], Val(ndims(a1)))
     t2 = ntuple(i -> labels2[i], Val(ndims(a2)))
     contracted1 = map(in(t2), t1)
-    # Cross into a `Val(K)` method (a function-barrier on the contracted count) so the
-    # bipartitioned permutations and the contraction below them are type-stable.
+    # A function barrier on the number of contracted labels, so the permutations are concretely
+    # typed.
     return _contractalign(
         Val(count(contracted1)),
         labels_dest,
@@ -76,15 +73,22 @@ function _contractalign(
         contracted1; kwargs...
     ) where {K}
     biperm_dest, biperm1, biperm2 =
-        biperms(contract, Val(K), labels_dest, labels1, labels2, contracted1)
+        labels_to_biperms(contract, Val(K), labels_dest, labels1, labels2, contracted1)
     return contractpermalign(
         biperm_dest..., a1, biperm1..., a2, biperm2...; kwargs...
     )
 end
 
-# contractperm (bipartitioned permutations)
-# `perm` marks the whole biperm ladder: every rung has a labels-form sibling under the plain name,
-# so the suffix says which form a call site is in without the reader counting arguments.
+"""
+    contractperm(a1, perm1_codomain, perm1_domain, a2, perm2_codomain, perm2_domain;
+                 alg = nothing) -> a_dest
+
+Contract `a1` with `a2` over the dimensions `perm1_domain` of `a1` and `perm2_codomain` of
+`a2`. The result has the dimensions `perm1_codomain` of `a1` as its codomain and `perm2_domain`
+of `a2` as its domain.
+
+See also [`contractpermalign`](@ref).
+"""
 function contractperm(
         a1, perm1_codomain, perm1_domain,
         a2, perm2_codomain, perm2_domain;
@@ -101,6 +105,15 @@ function contractperm(
         kwargs...
     )
 end
+
+"""
+    contractpermalign(perm_dest_codomain, perm_dest_domain,
+                      a1, perm1_codomain, perm1_domain,
+                      a2, perm2_codomain, perm2_domain; alg = nothing) -> a_dest
+
+Contract `a1` with `a2` over the dimensions `perm1_domain` of `a1` and `perm2_codomain` of
+`a2`, with the result's dimensions in the order given by the destination permutations.
+"""
 function contractpermalign(
         perm_dest_codomain, perm_dest_domain,
         a1, perm1_codomain, perm1_domain,
@@ -121,7 +134,14 @@ function contractpermalign(
     )
 end
 
-# contract! (labels)
+"""
+    contract!(a_dest, labels_dest, a1, labels1, a2, labels2; alg = nothing) -> a_dest
+
+Overwrite `a_dest`, with dimensions labeled by `labels_dest`, with the contraction of `a1` and
+`a2` over their shared labels.
+
+See also [`contract`](@ref) and [`contractadd!`](@ref).
+"""
 function contract!(
         a_dest, labels_dest,
         a1, labels1,
@@ -132,6 +152,16 @@ function contract!(
         a_dest, labels_dest, a1, labels1, a2, labels2, true, false; kwargs...
     )
 end
+
+"""
+    contractperm!(a_dest, perm_dest_codomain, perm_dest_domain,
+                  a1, perm1_codomain, perm1_domain,
+                  a2, perm2_codomain, perm2_domain; alg = nothing) -> a_dest
+
+Overwrite `a_dest` with the contraction of `a1` and `a2` as in [`contractpermalign`](@ref).
+
+See also [`contractperm`](@ref) and [`contractpermadd!`](@ref).
+"""
 function contractperm!(
         a_dest, perm_dest_codomain, perm_dest_domain,
         a1, perm1_codomain, perm1_domain,
@@ -146,7 +176,14 @@ function contractperm!(
     )
 end
 
-# contractadd! (labels)
+"""
+    contractadd!(a_dest, labels_dest, a1, labels1, a2, labels2, α, β; alg = nothing) -> a_dest
+
+`a_dest = β * a_dest + α * a1 * a2`, contracting over the labels shared by `a1` and `a2`,
+with `labels_dest` labeling the dimensions of `a_dest`.
+
+See also [`contract!`](@ref).
+"""
 function contractadd!(
         a_dest, labels_dest,
         a1, labels1,
@@ -158,7 +195,18 @@ function contractadd!(
         a_dest, labels_dest, identity, a1, labels1, identity, a2, labels2, α, β; kwargs...
     )
 end
-# contractpermadd! (bipartitioned permutations)
+
+"""
+    contractpermadd!(a_dest, perm_dest_codomain, perm_dest_domain,
+                     a1, perm1_codomain, perm1_domain,
+                     a2, perm2_codomain, perm2_domain, α, β; alg = nothing) -> a_dest
+
+`a_dest = β * a_dest + α * a1 * a2`, contracting over the dimensions `perm1_domain` of `a1`
+and `perm2_codomain` of `a2`, with the dimensions of `a_dest` ordered by the destination
+permutations.
+
+See also [`contractperm!`](@ref).
+"""
 function contractpermadd!(
         a_dest, perm_dest_codomain, perm_dest_domain,
         a1, perm1_codomain, perm1_domain,
@@ -174,7 +222,14 @@ function contractpermadd!(
     )
 end
 
-# contractopadd! (labels)
+"""
+    contractopadd!(a_dest, labels_dest, op1, a1, labels1, op2, a2, labels2, α, β;
+                   alg = nothing) -> a_dest
+
+`a_dest = β * a_dest + α * op1.(a1) * op2.(a2)`, contracting over the labels shared by `a1`
+and `a2`, with `labels_dest` labeling the dimensions of `a_dest`. Each `op` is `identity` or
+`conj`.
+"""
 function contractopadd!(
         a_dest, labels_dest,
         op1, a1, labels1,
@@ -185,8 +240,8 @@ function contractopadd!(
     t1 = ntuple(i -> labels1[i], Val(ndims(a1)))
     t2 = ntuple(i -> labels2[i], Val(ndims(a2)))
     contracted1 = map(in(t2), t1)
-    # Cross into a `Val(K)` method (a function-barrier on the contracted count) so the
-    # bipartitioned permutations and the contraction below them are type-stable.
+    # A function barrier on the number of contracted labels, so the permutations are concretely
+    # typed.
     return _contractopadd!(
         Val(count(contracted1)), a_dest, labels_dest,
         op1, a1, t1, op2, a2, t2, α, β, contracted1; kwargs...
@@ -198,12 +253,27 @@ function _contractopadd!(
         α::Number, β::Number, contracted1; kwargs...
     ) where {K}
     biperm_dest, biperm1, biperm2 =
-        biperms(contract, Val(K), labels_dest, labels1, labels2, contracted1)
+        labels_to_biperms(contract, Val(K), labels_dest, labels1, labels2, contracted1)
     return contractpermopadd!(
         a_dest, biperm_dest..., op1, a1, biperm1..., op2, a2, biperm2..., α, β; kwargs...
     )
 end
-# contractpermopadd! (bipartitioned permutations, algorithm selection)
+
+"""
+    contractpermopadd!(a_dest, perm_dest_codomain, perm_dest_domain,
+                       op1, a1, perm1_codomain, perm1_domain,
+                       op2, a2, perm2_codomain, perm2_domain, α, β; alg = nothing) -> a_dest
+    contractpermopadd!(alg::ContractAlgorithm, a_dest, perm_dest_codomain, perm_dest_domain,
+                       op1, a1, perm1_codomain, perm1_domain,
+                       op2, a2, perm2_codomain, perm2_domain, α, β) -> a_dest
+
+`a_dest = β * a_dest + α * op1.(a1) * op2.(a2)`, contracting over the dimensions
+`perm1_domain` of `a1` and `perm2_codomain` of `a2`, with the dimensions of `a_dest` ordered
+by the destination permutations. Each `op` is `identity` or `conj`.
+
+Contraction backends overload the second form, which takes the [`ContractAlgorithm`](@ref)
+first.
+"""
 function contractpermopadd!(
         a_dest, perm_dest_codomain, perm_dest_domain,
         op1, a1, perm1_codomain, perm1_domain,
@@ -211,12 +281,7 @@ function contractpermopadd!(
         α::Number, β::Number;
         alg = nothing
     )
-    check_input(
-        contract!,
-        a_dest, perm_dest_codomain, perm_dest_domain,
-        a1, perm1_codomain, perm1_domain,
-        a2, perm2_codomain, perm2_domain
-    )
+    # Inputs are validated by the algorithm's method.
     algorithm = select_algorithm(contract!, alg, (a_dest, a1, a2))
     return contractpermopadd!(
         algorithm,
@@ -226,8 +291,8 @@ function contractpermopadd!(
         α, β
     )
 end
-# contractpermopadd! (dispatched on the algorithm, bipartitioned permutations)
-# Required interface if not using matricized contraction
+
+# Required interface of a contraction backend other than `MatricizeContract`.
 function contractpermopadd!(
         algorithm::ContractAlgorithm,
         a_dest, perm_dest_codomain, perm_dest_domain,
@@ -249,16 +314,12 @@ function contractpermopadd!(
     )
 end
 
-# The contraction methods of the operation-generic algorithm layer in `algorithm.jl`. They live
-# here rather than beside the algorithm types because dispatching on `::typeof(contract!)` needs
-# it to exist, and `contractalgorithm.jl` is included first for the types these signatures use.
-# Keyed on `contract!` rather than `contract` because the destination is in the signature,
-# matching `check_input`. A backend can therefore choose on the destination, even though the
-# generic default derives the matricization styles from the operands alone.
+# Keyed on `contract!` rather than `contract` so a backend can choose on the destination as well
+# as on the operands.
 function default_algorithm(
-        ::typeof(contract!), ::Type{Tuple{A_dest, A1, A2}}
-    ) where {A_dest <: AbstractArray, A1 <: AbstractArray, A2 <: AbstractArray}
-    return MatricizeContract(MatricizeStyle(MatricizeStyle(A1), MatricizeStyle(A2)))
+        ::typeof(contract!), ::Type{<:Tuple{AbstractArray, AbstractArray, AbstractArray}}
+    )
+    return MatricizeContract()
 end
 function select_algorithm(::typeof(contract!), ::DefaultContractAlgorithm, args::Tuple)
     return default_algorithm(contract!, args)

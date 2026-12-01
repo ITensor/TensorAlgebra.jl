@@ -1,17 +1,22 @@
+"""
+    ContractAlgorithm
+
+Supertype of contraction algorithms, passed as the `alg` keyword of [`contract`](@ref) and
+related functions. A new algorithm implements [`contractpermopadd!`](@ref) with the
+algorithm as its first argument.
+"""
 abstract type ContractAlgorithm <: AbstractAlgorithm end
 ContractAlgorithm(algorithm::ContractAlgorithm) = algorithm
 
 struct DefaultContractAlgorithm <: ContractAlgorithm end
 
-struct MatricizeContract{LeftStyle, RightStyle, OutputStyle} <: ContractAlgorithm
-    left_matricize_style::LeftStyle
-    right_matricize_style::RightStyle
-    output_matricize_style::OutputStyle
-end
-function MatricizeContract(matricize_style)
-    return MatricizeContract(matricize_style, matricize_style, matricize_style)
-end
-MatricizeContract() = MatricizeContract(ReshapeMatricize())
+"""
+    MatricizeContract()
+
+Contract by matricizing both operands and multiplying the matrices. The default algorithm for
+`AbstractArray` operands.
+"""
+struct MatricizeContract <: ContractAlgorithm end
 
 """
     TensorOperationsContract(; backend = nothing, allocator = nothing)

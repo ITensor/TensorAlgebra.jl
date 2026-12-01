@@ -4,9 +4,8 @@ using StridedViews: StridedViews as SV
 """
     permuteddims(a, perm)
 
-Lazy `permutedims`. For an `AbstractArray` this is a `Base.PermutedDimsArray` view; for any
-other operand it is a generic [`PermutedDims`](@ref) node. This is an extension hook:
-downstream types can overload it to return their own lazy permuted-dims type.
+Lazy `permutedims`. For an `AbstractArray` this is a `Base.PermutedDimsArray` view, and for any
+other operand it is a [`PermutedDims`](@ref) wrapper.
 """
 permuteddims(a::AbstractArray, perm) = PermutedDimsArray(a, perm)
 permuteddims(a, perm) = PermutedDims(a, perm)
@@ -14,10 +13,9 @@ permuteddims(a, perm) = PermutedDims(a, perm)
 """
     PermutedDims(parent, perm)
 
-Lazy permuted-dims wrapper storing `parent` and the permutation `perm` in fields (unlike
-`Base.PermutedDimsArray`, which encodes `perm` in a type parameter), so it constructs cheaply
-from a runtime permutation. Primarily for internal use to track permutations in linear
-broadcasting.
+Lazy permuted-dims wrapper of `parent` by the permutation `perm`. Unlike
+`Base.PermutedDimsArray`, `perm` is stored in a field rather than a type parameter, so it
+constructs cheaply from a runtime permutation.
 """
 struct PermutedDims{P, Perm}
     parent::P
@@ -25,11 +23,7 @@ struct PermutedDims{P, Perm}
 end
 Base.parent(a::PermutedDims) = a.parent
 
-# `PermutedDims` is not an `AbstractArray`, so `Base.Broadcast.broadcastable` would otherwise try
-# to `collect` it. These make it a valid `Broadcasted` leaf (shape = the parent's axes reordered
-# by `perm`); it is never indexed, since the linear-broadcast fold absorbs it into a single
-# `bipermutedimsopadd!` on `parent`. `axes`/`BroadcastStyle` are only reached when the parent is
-# array-like (the only case that broadcasts); the direct `bipermutedimsopadd!` path never uses them.
+# `PermutedDims` is not an `AbstractArray`, so these make it a valid broadcast leaf.
 Base.ndims(a::PermutedDims) = length(a.perm)
 Base.axes(a::PermutedDims) = map(d -> axes(parent(a), d), a.perm)
 Base.axes(a::PermutedDims, d::Int) = axes(a)[d]
@@ -41,15 +35,19 @@ function Base.Broadcast.BroadcastStyle(::Type{<:PermutedDims{P}}) where {P}
 end
 
 # ---------------------------------------------------------------------------- #
-# bipermutedimsopadd! — the primary materialization primitive
+# bipermutedimsopadd!
 # ---------------------------------------------------------------------------- #
 
 function bipermutedimsopadd! end
 
-# The destination holds `op.(src)` permuted, so its axes are the permuted source axes with
-# `op` applied. `op` is restricted to `identity` and `conj` (see `bipermutedimsopadd!`), both
-# of which act on axes: `conj` dualizes a graded axis (and is a no-op on a dense axis),
-# `identity` leaves it unchanged.
+"""
+    check_input(f, args...)
+
+Throw an error if `args` are not valid arguments to `f`. Methods of `f` call it to validate
+their arguments.
+"""
+function check_input end
+
 function check_input(
         ::typeof(bipermutedimsopadd!), dest, op, src,
         perm_codomain, perm_domain
@@ -65,21 +63,10 @@ function check_input(
 end
 
 """
-    bipermutedimsopadd!(dest, op, src, perm_codomain, perm_domain, α, β)
+    bipermutedimsopadd!(dest, op, src, perm_codomain, perm_domain, α, β) -> dest
 
-`dest = β * dest + α * permutedims(op.(src), (perm_codomain..., perm_domain...))`.
-
-This is the primary overload point for downstream array types that want to
-implement op-aware bipartitioned permutation + accumulation (e.g., fuse `conj`
-into the copy, or use lazy wrappers like `StridedView` with op metadata).
-
-The `op` is the conjugation flag expressed as a function — `identity` or `conj`, analogous
-to TensorOperations' boolean `conjA`/`conjB`. On graded axes `conj` dualizes; on dense axes
-it is a no-op. Transposition/permutation is carried by the `perm` arguments, not by `op`.
-
-The default implementation flattens the bipartitioned permutation, applies `op`
-element-wise, permutes, then accumulates via broadcasting with Strided.jl
-optimization when possible.
+`dest = β * dest + α * permutedims(op.(src), (perm_codomain..., perm_domain...))`, where `op`
+is `identity` or `conj`. Overload this to customize permuting.
 """
 function bipermutedimsopadd!(
         dest, op, src,
@@ -93,8 +80,6 @@ function bipermutedimsopadd!(
     if SV.isstrided(dest) && SV.isstrided(src′)
         _opadd!(SV.StridedView(dest), op, SV.StridedView(src′), α, β)
     else
-        # Non-strided operands (e.g. structured matrices like `Diagonal`) accumulate
-        # through generic broadcasting.
         _opadd!(dest, op, src′, α, β)
     end
     return dest
@@ -120,9 +105,6 @@ end
 _permuteddims_perm(::PermutedDimsArray{<:Any, <:Any, perm}) where {perm} = perm
 _permuteddims_perm(a::PermutedDims) = a.perm
 
-# Both the dense `PermutedDimsArray` view and the generic `PermutedDims` node absorb the same
-# way: compose the wrapper's permutation `w` into the outer bipermutation and forward to a
-# single leaf `bipermutedimsopadd!` on the parent.
 function bipermutedimsopadd!(
         dest, op, src::Union{PermutedDimsArray, PermutedDims},
         perm_codomain, perm_domain,
@@ -137,18 +119,14 @@ function bipermutedimsopadd!(
 end
 
 # ---------------------------------------------------------------------------- #
-# permutedimsopadd! — flat-permutation interface
+# permutedimsopadd! with a flat permutation
 # ---------------------------------------------------------------------------- #
 
 """
-    permutedimsopadd!(dest, op, src, perm, α, β)
+    permutedimsopadd!(dest, op, src, perm, α, β) -> dest
 
-`dest = β * dest + α * permutedims(op.(src), perm)`.
-
-This is the single materialization primitive for `LinearBroadcasted` types.
-Downstream array types should implement `bipermutedimsopadd!` for the
-bipartitioned permutation version; this flat-permutation overload forwards to it
-with `perm_domain = ()`.
+`dest = β * dest + α * permutedims(op.(src), perm)`, where `op` is `identity` or `conj`. Same
+as [`bipermutedimsopadd!`](@ref) with an empty `perm_domain`.
 """
 function permutedimsopadd!(
         dest, op, src, perm, α::Number, β::Number
@@ -172,11 +150,11 @@ function permutedimsadd!(
 end
 
 """
-    add!(dest, src, α, β)
+    scaleadd!(dest, src, α, β)
 
 `dest = β * dest + α * src`.
 """
-function add!(dest, src, α::Number, β::Number)
+function scaleadd!(dest, src, α::Number, β::Number)
     return permutedimsopadd!(dest, identity, src, ntuple(identity, ndims(src)), α, β)
 end
 
@@ -185,19 +163,18 @@ end
 
 `dest .+= src`.
 """
-add!(dest, src) = add!(dest, src, true, true)
+add!(dest, src) = scaleadd!(dest, src, true, true)
 
 # ---------------------------------------------------------------------------- #
-# permutedims — out-of-place, optional bipartition
+# permutedims, out-of-place with an optional bipartition
 # ---------------------------------------------------------------------------- #
 
 """
-    permutedims!(dest, a, perm)
-    permutedims!(dest, a, perm_codomain, perm_domain)
+    TensorAlgebra.permutedims!(dest, a, perm)
+    TensorAlgebra.permutedims!(dest, a, perm_codomain, perm_domain)
 
-In-place counterpart of [`permutedims`](@ref): write the permuted `a` into `dest`.
-Both forms forward to `bipermutedimsopadd!` with `α, β = true, false`; the flat form
-passes an empty domain permutation.
+In-place counterpart of [`TensorAlgebra.permutedims`](@ref): write the permuted `a` into
+`dest`. The permutation is either flat or split into `perm_codomain` and `perm_domain`.
 """
 function permutedims!(dest, a, perm)
     return bipermutedimsopadd!(dest, identity, a, perm, (), true, false)
@@ -207,20 +184,12 @@ function permutedims!(dest, a, perm_codomain, perm_domain)
 end
 
 """
-    permutedims(a, perm)
-    permutedims(a, perm_codomain, perm_domain)
+    TensorAlgebra.permutedims(a, perm)
+    TensorAlgebra.permutedims(a, perm_codomain, perm_domain)
 
-Out-of-place permutation of `a`, mirroring `TensorKit.permute`. The single-permutation
-form reorders every dimension into `perm`, giving an all-codomain result. The
-two-permutation form additionally splits the dimensions into a codomain/domain
-bipartition, with `perm_codomain` selecting the codomain dimensions and `perm_domain`
-the domain ones.
-
-Allocates the destination with [`similar_map`](@ref) and materializes it through
-[`permutedims!`](@ref), so any operand implementing the `permutedimsopadd!` /
-`bipermutedimsopadd!` interface (a dense array, a graded array, a `TensorMap`) is
-permuted with no dedicated method. A dense operand ignores the bipartition and stores
-the result flat.
+Out-of-place permutation of `a`. A flat `perm` gives an all-codomain result, and a permutation
+split into `perm_codomain` and `perm_domain` also splits the result. A dense operand ignores the
+split and stores the result flat.
 """
 function permutedims(a, perm)
     dest = similar_map(a, eltype(a), map(p -> axes(a, p), perm), ())
@@ -228,8 +197,7 @@ function permutedims(a, perm)
 end
 function permutedims(a, perm_codomain, perm_domain)
     axes_codomain = map(p -> axes(a, p), perm_codomain)
-    # `similar_map` dualizes the domain axes it is given (as it does for `similar_map`
-    # itself), so pass them pre-conjugated to land back on the source's own axes.
+    # `similar_map` takes the domain axes un-dualized.
     axes_domain = map(p -> conj(axes(a, p)), perm_domain)
     dest = similar_map(a, eltype(a), axes_codomain, axes_domain)
     return permutedims!(dest, a, perm_codomain, perm_domain)
