@@ -1,5 +1,5 @@
-using TensorAlgebra: TensorAlgebra as TA, ConjBroadcasted, PermutedDims,
-    bipermutedimsopadd!, linearbroadcasted
+using TensorAlgebra:
+    TensorAlgebra as TA, ConjBroadcasted, bipermutedimsopadd!, linearbroadcasted
 using Test: @test, @testset
 
 @testset "ConjBroadcasted (plain arrays)" begin
@@ -30,11 +30,10 @@ end
     a = randn(ComplexF64, 2, 3, 4, 5)
     w = (3, 1, 4, 2)
 
-    # conj outside permute wraps a Base `PermutedDimsArray`; permute outside conj uses the
-    # generic `PermutedDims` node, since `ConjBroadcasted` is not an `AbstractArray` and so
-    # cannot be a `PermutedDimsArray` parent.
+    # conj outside permute wraps a Base `PermutedDimsArray`, and permute outside conj wraps
+    # the non-`AbstractArray` `ConjBroadcasted` in a `TA.PermutedDimsArray`.
     c_out = ConjBroadcasted(PermutedDimsArray(a, w))
-    c_in = PermutedDims(ConjBroadcasted(a), w)
+    c_in = TA.PermutedDimsArray(ConjBroadcasted(a), w)
     @test copy(c_out) ≈ conj(permutedims(a, w))
 
     # Both unwrap through bipermutedimsopadd! (the nested wrappers fold into op and perm).

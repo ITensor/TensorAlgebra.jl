@@ -290,7 +290,7 @@ function Base.similar(bc::Base.Broadcast.Broadcasted{TensorMapStyle}, ::Type{T})
 end
 # The first `TensorMap` operand in a broadcast expression, unwrapping the linear-fold leaves.
 broadcast_prototype(a::AbstractTensorMap) = a
-broadcast_prototype(a::TensorAlgebra.PermutedDims) = broadcast_prototype(parent(a))
+broadcast_prototype(a::TensorAlgebra.PermutedDimsArray) = broadcast_prototype(parent(a))
 function broadcast_prototype(a::TensorAlgebra.ScaledBroadcasted)
     return broadcast_prototype(TensorAlgebra.unscaled(a))
 end
