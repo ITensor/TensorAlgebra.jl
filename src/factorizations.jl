@@ -20,11 +20,11 @@ for f in (
             ndims(A) == length(perm_codomain) + length(perm_domain) ||
                 throw(ArgumentError("Invalid bipermutation"))
             A_mat =
-            if is_output_view(matricizeop, identity, A, perm_codomain, perm_domain)
-                A_shared = matricizeopview(identity, A, perm_codomain, perm_domain)
+            if isoutputview(matricizeconj, false, A, perm_codomain, perm_domain)
+                A_shared = matricizeconjview(false, A, perm_codomain, perm_domain)
                 MatrixAlgebraKit.copy_input(MatrixAlgebraKit.$f, A_shared)
             else
-                A_gather = matricizeopcopy(identity, A, perm_codomain, perm_domain)
+                A_gather = matricizeconjcopy(false, A, perm_codomain, perm_domain)
                 if eltype(A_gather) === float(eltype(A_gather))
                     A_gather
                 else
@@ -32,11 +32,8 @@ for f in (
                 end
             end
             F = MatrixAlgebraKit.$(Symbol(f, :!))(A_mat; kwargs...)
-            axes_codomain, axes_domain = bipartition_axes(
-                map(i -> axes(A, i), (perm_codomain..., perm_domain...)),
-                Val(length(perm_codomain))
-            )
-            return unmatricize_factors($f, F, axes_codomain, axes_domain)
+            axes_codomain, axes_domain = bipartition(axes(A), perm_codomain, perm_domain)
+            return unmatricize_factors($f, F, axes_codomain, conj.(axes_domain))
         end
     end
 end
@@ -49,11 +46,8 @@ for f in (
         function $f(A, perm_codomain, perm_domain; kwargs...)
             A_mat = matricize(A, perm_codomain, perm_domain)
             F = MatrixAlgebra.$f(A_mat; kwargs...)
-            axes_codomain, axes_domain = bipartition_axes(
-                map(i -> axes(A, i), (perm_codomain..., perm_domain...)),
-                Val(length(perm_codomain))
-            )
-            return unmatricize_factors($f, F, axes_codomain, axes_domain)
+            axes_codomain, axes_domain = bipartition(axes(A), perm_codomain, perm_domain)
+            return unmatricize_factors($f, F, axes_codomain, conj.(axes_domain))
         end
     end
 end
@@ -518,8 +512,8 @@ right_null
 function right_null!!(A, ndims_codomain::Val; kwargs...)
     A_mat = matricize(A, identitybiperm(ndims_codomain, Val(ndims(A)))...)
     Nᴴ = MatrixAlgebraKit.right_null!(A_mat; kwargs...)
-    _, axes_domain = bipartition_axes(axes(A), ndims_codomain)
-    return unmatricize(Nᴴ, (axes(Nᴴ, 1),), axes_domain)
+    _, axes_domain = bipartition(axes(A), ndims_codomain)
+    return unmatricize(Nᴴ, (axes(Nᴴ, 1),), conj.(axes_domain))
 end
 
 function unmatricize_factors(::typeof(right_null), Nᴴ, axes_codomain, axes_domain)
@@ -658,11 +652,11 @@ function one end
 # Write the identity into `A`.
 function one!(A, ndims_codomain::Val)
     perm_codomain, perm_domain = identitybiperm(ndims_codomain, Val(ndims(A)))
-    if is_output_view(matricizeop, identity, A, perm_codomain, perm_domain)
-        MatrixAlgebra.one!(matricizeopview(identity, A, perm_codomain, perm_domain))
+    if isoutputview(matricizeconj, false, A, perm_codomain, perm_domain)
+        MatrixAlgebra.one!(matricizeconjview(false, A, perm_codomain, perm_domain))
         return A
     end
-    A_mat = matricizeopcopy(identity, A, perm_codomain, perm_domain)
+    A_mat = matricizeconjcopy(false, A, perm_codomain, perm_domain)
     MatrixAlgebra.one!(A_mat)
     return unmatricize!(A, A_mat, ndims_codomain)
 end

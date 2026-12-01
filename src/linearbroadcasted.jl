@@ -58,8 +58,8 @@ arguments(a::ScaledBroadcasted) = (coeff(a), unscaled(a))
     ConjBroadcasted(parent)
 
 Lazy conjugate of `parent` in a [`LinearBroadcasted`](@ref) expression, produced when a broadcast
-applies `conj`. Its axes are the conjugated axes of `parent`. It is not an `AbstractArray`, so it
-can also wrap a non-array operand such as a `TensorMap`.
+applies `conj`. Its axes are the conjugated axes of `parent`. Unlike [`ConjArray`](@ref) it is not
+an `AbstractArray`, so it can also wrap a non-array operand such as a `TensorMap`.
 """
 struct ConjBroadcasted{P} <: LinearBroadcasted
     parent::P
@@ -76,20 +76,6 @@ arguments(a::ConjBroadcasted) = (parent(a),)
 
 function BC.BroadcastStyle(::Type{<:ConjBroadcasted{P}}) where {P}
     return BC.BroadcastStyle(P)
-end
-
-# `dest` is unrestricted so a non-`AbstractArray` destination such as a `TensorMap` applies `conj`
-# through its own `bipermutedimsopadd!`.
-function bipermutedimsopadd!(
-        dest, op, src::ConjBroadcasted,
-        perm_codomain, perm_domain,
-        α::Number, β::Number
-    )
-    return bipermutedimsopadd!(
-        dest, _compose_op(op, conj), parent(src),
-        perm_codomain, perm_domain,
-        α, β
-    )
 end
 
 # --- AddBroadcasted -----------------------------------------------------------
@@ -176,34 +162,41 @@ function Base.copyto!(dest::AbstractArray, src::Mul)
     return LA.mul!(dest, BC.materialize.(factors(src))...)
 end
 
-_compose_op(::typeof(identity), g) = g
-_compose_op(f, ::typeof(identity)) = f
-_compose_op(::typeof(identity), ::typeof(identity)) = identity
-_compose_op(::typeof(conj), ::typeof(conj)) = identity
-_compose_op(f, g) = f ∘ g
-
-function permutedimsopadd!(
-        dest, op, src::ScaledBroadcasted, perm, α::Number, β::Number
+function _bipermutedimsconjadd!(
+        dest, isconj::Bool, src::ConjBroadcasted,
+        perm_codomain, perm_domain, α::Number, β::Number
     )
-    return permutedimsopadd!(dest, op, unscaled(src), perm, op(coeff(src)) * α, β)
+    return bipermutedimsconjadd!(
+        dest, !isconj, parent(src), perm_codomain, perm_domain, α, β
+    )
 end
-
-function permutedimsopadd!(
-        dest, op, src::AddBroadcasted, perm, α::Number, β::Number
+function _bipermutedimsconjadd!(
+        dest, isconj::Bool, src::ScaledBroadcasted,
+        perm_codomain, perm_domain, α::Number, β::Number
+    )
+    c = isconj ? conj(coeff(src)) : coeff(src)
+    return bipermutedimsconjadd!(
+        dest, isconj, unscaled(src), perm_codomain, perm_domain, c * α, β
+    )
+end
+function _bipermutedimsconjadd!(
+        dest, isconj::Bool, src::AddBroadcasted,
+        perm_codomain, perm_domain, α::Number, β::Number
     )
     args = addends(src)
-    permutedimsopadd!(dest, op, first(args), perm, α, β)
+    bipermutedimsconjadd!(dest, isconj, first(args), perm_codomain, perm_domain, α, β)
     for a in Base.tail(args)
-        permutedimsopadd!(dest, op, a, perm, α, true)
+        bipermutedimsconjadd!(dest, isconj, a, perm_codomain, perm_domain, α, true)
     end
     return dest
 end
-
-function permutedimsopadd!(
-        dest, op, src::Mul, perm, α::Number, β::Number
+function _bipermutedimsconjadd!(
+        dest, isconj::Bool, src::Mul, perm_codomain, perm_domain, α::Number, β::Number
     )
-    # TODO: Replace with contractopadd! to avoid materializing the Mul intermediate.
-    return permutedimsopadd!(dest, op, copy(src), perm, α, β)
+    # TODO: Replace with contractconjadd! to avoid materializing the Mul intermediate.
+    return bipermutedimsconjadd!(
+        dest, isconj, copy(src), perm_codomain, perm_domain, α, β
+    )
 end
 
 """

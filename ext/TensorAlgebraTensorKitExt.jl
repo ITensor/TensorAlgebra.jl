@@ -19,7 +19,7 @@ TensorAlgebra.axes(t::AbstractTensorMap) = ntuple(i -> space(t, i), numind(t))
 TensorAlgebra.size(t::AbstractTensorMap, i::Int) = dim(space(t, i))
 TensorAlgebra.size(t::AbstractTensorMap) = ntuple(i -> dim(space(t, i)), numind(t))
 TensorAlgebra.ndims_codomain(t::AbstractTensorMap) = numout(t)
-TensorAlgebra.has_bipartition(::AbstractTensorMap) = true
+TensorAlgebra.hasbipartition(::AbstractTensorMap) = true
 
 # `t[]` on a rank-0 `TensorMap` requires a trivial sector type; `TensorKit.scalar` is the
 # general spelling.
@@ -186,17 +186,14 @@ function infer_aux_space_tensormap(
     return S(seccounts...)
 end
 
-# ================================  bipermutedimsopadd!  =====================================
+# ===============================  bipermutedimsconjadd!  ====================================
 # Delegate to TensorKit's TensorOperations interface: `tensoradd!` realizes the permutation, the
 # data conjugation (via `adjoint` internally), and the `α`/`β` scaling in one call.
-function TensorAlgebra.bipermutedimsopadd!(
-        dest::AbstractTensorMap, op, src::AbstractTensorMap,
+function TensorAlgebra.bipermutedimsconjadd!(
+        dest::AbstractTensorMap, isconj::Bool, src::AbstractTensorMap,
         perm_codomain, perm_domain, α::Number, β::Number
     )
-    conjA = op === conj
-    (op === identity || conjA) ||
-        throw(ArgumentError("`op` must be `identity` or `conj`, got `$op`"))
-    TO.tensoradd!(dest, src, (perm_codomain, perm_domain), conjA, α, β)
+    TO.tensoradd!(dest, src, (perm_codomain, perm_domain), isconj, α, β)
     return dest
 end
 
@@ -206,35 +203,35 @@ end
 # `permute` at the tensor's own codomain/domain split is trivial and returns `t` itself, so that
 # split is the one memory-sharing matricization (TensorKit's own `has_shared_permute` notion). Any
 # other split, or a folded `conj`, regroups into a fresh `TensorMap`.
-function TensorAlgebra.is_output_view(
-        ::typeof(TensorAlgebra.matricizeop), op,
+function TensorAlgebra.isoutputview(
+        ::typeof(TensorAlgebra.matricizeconj), isconj::Bool,
         t::AbstractTensorMap, perm_codomain, perm_domain
     )
-    return op === identity &&
+    return !isconj &&
         TensorAlgebra.isidentitybiperm(perm_codomain, perm_domain) &&
         length(perm_codomain) == numout(t)
 end
-function TensorAlgebra.matricizeopview(
-        op, t::AbstractTensorMap, perm_codomain, perm_domain
+function TensorAlgebra.matricizeconjview(
+        isconj::Bool, t::AbstractTensorMap, perm_codomain, perm_domain
     )
     return t
 end
 # A `TensorMap`'s matricization is a regrouping of its indices, so its destination is the permuted
-# one, whose spaces are dualized under `op === conj` as `tensoradd!` requires.
+# one, whose spaces are dualized under `isconj` as `tensoradd!` requires.
 function TensorAlgebra.allocate_output(
-        ::typeof(TensorAlgebra.matricizeop), op,
+        ::typeof(TensorAlgebra.matricizeconj), isconj::Bool,
         t::AbstractTensorMap, perm_codomain, perm_domain
     )
     return TensorAlgebra.allocate_output(
-        TensorAlgebra.permutedimsop, op, t, perm_codomain, perm_domain
+        TensorAlgebra.bipermutedimsconj, isconj, t, perm_codomain, perm_domain
     )
 end
-function TensorAlgebra.matricizeop!(
-        dest::AbstractTensorMap, op,
+function TensorAlgebra.matricizeconj!(
+        dest::AbstractTensorMap, isconj::Bool,
         t::AbstractTensorMap, perm_codomain, perm_domain
     )
-    return TensorAlgebra.bipermutedimsopadd!(
-        dest, op, t, perm_codomain, perm_domain, true, false
+    return TensorAlgebra.bipermutedimsconjadd!(
+        dest, isconj, t, perm_codomain, perm_domain, true, false
     )
 end
 

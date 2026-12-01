@@ -35,10 +35,10 @@ function Base.Broadcast.BroadcastStyle(::Type{<:PermutedDims{P}}) where {P}
 end
 
 # ---------------------------------------------------------------------------- #
-# bipermutedimsopadd!
+# bipermutedimsconjadd!
 # ---------------------------------------------------------------------------- #
 
-function bipermutedimsopadd! end
+function bipermutedimsconjadd! end
 
 """
     check_input(f, args...)
@@ -49,16 +49,120 @@ their arguments.
 function check_input end
 
 function check_input(
-        ::typeof(bipermutedimsopadd!), dest, op, src,
+        ::typeof(bipermutedimsconjadd!), dest, isconj::Bool, src,
         perm_codomain, perm_domain
     )
-    op === identity || op === conj ||
-        throw(ArgumentError("`op` must be `identity` or `conj`, got `$op`"))
     perm = (perm_codomain..., perm_domain...)
     ndims(dest) == length(perm) ||
         throw(DimensionMismatch("destination ndims does not match permutation length"))
-    axes(dest) == map(p -> op(axes(src, p)), perm) ||
+    axes_src = map(p -> axes(src, p), perm)
+    axes(dest) == (isconj ? map(conj, axes_src) : axes_src) ||
         throw(DimensionMismatch("destination axes do not match permuted source axes"))
+    return nothing
+end
+
+"""
+    bipermutedimsconjadd!(dest, isconj::Bool, src, perm_codomain, perm_domain, α, β) -> dest
+
+`dest = β * dest + α * op.(permutedims(src, (perm_codomain..., perm_domain...)))`,
+where `op = isconj ? conj : identity`. Overload this to customize permuting.
+
+See also [`bipermutedimsopadd!`](@ref).
+"""
+function bipermutedimsconjadd!(
+        dest, isconj::Bool, src, perm_codomain, perm_domain, α::Number, β::Number
+    )
+    return _bipermutedimsconjadd!(dest, isconj, src, perm_codomain, perm_domain, α, β)
+end
+
+# Lazy wrappers are unwrapped by dispatching on this internal function rather than on
+# `bipermutedimsconjadd!`, so they never make an array type's own method ambiguous.
+function _bipermutedimsconjadd!(
+        dest, isconj::Bool, src, perm_codomain, perm_domain, α::Number, β::Number
+    )
+    return permutedimsconjadd_flat!(
+        dest, isconj, src, (perm_codomain..., perm_domain...), α, β
+    )
+end
+function _bipermutedimsconjadd!(
+        dest, isconj::Bool, src::Union{PermutedDimsArray, PermutedDims},
+        perm_codomain, perm_domain, α::Number, β::Number
+    )
+    w = permuteddims_perm(src)
+    return bipermutedimsconjadd!(
+        dest, isconj, parent(src),
+        map(j -> w[j], perm_codomain), map(j -> w[j], perm_domain), α, β
+    )
+end
+# The work only depends on the flat permutation, so this is kept out of line to compile once per
+# permutation rather than once per codomain/domain split of it.
+@noinline function permutedimsconjadd_flat!(
+        dest,
+        isconj::Bool,
+        src,
+        perm,
+        α::Number,
+        β::Number
+    )
+    check_input(bipermutedimsconjadd!, dest, isconj, src, perm, ())
+    if SV.isstrided(dest) && SV.isstrided(src)
+        permutedimsconjadd_strided!(
+            SV.StridedView(dest), isconj, SV.StridedView(src), perm, α, β
+        )
+    else
+        permutedimsconjadd_generic!(dest, isconj, src, perm, α, β)
+    end
+    return dest
+end
+
+permuteddims_perm(::PermutedDimsArray{<:Any, <:Any, perm}) where {perm} = perm
+permuteddims_perm(a::PermutedDims) = a.perm
+
+# `x -> α * conj(x)` or `x -> α * x`, with the choice made at run time so one compiled kernel
+# serves both.
+struct ConjScale{T}
+    isconj::Bool
+    α::T
+end
+(f::ConjScale)(x) = f.α * (f.isconj ? conj(x) : x)
+
+# Its argument types depend only on the element types and the rank, so it compiles once per
+# element type and rank.
+function permutedimsconjadd_strided!(
+        dest::SV.StridedView{T, N}, isconj::Bool, src::SV.StridedView{<:Any, N},
+        perm::NTuple{N, Int}, α::Number, β::Number
+    ) where {T, N}
+    any(iszero, size(dest)) && return dest
+    src_perm = Base.permutedims(src, perm)
+    f = ConjScale(isconj, convert(T, α))
+    if iszero(β)
+        Strided._mapreducedim!(f, nothing, nothing, size(dest), (dest, src_perm))
+    else
+        # Dispatched at run time, so the accumulating kernel only compiles when it is used.
+        Base.inferencebarrier(permutedimsconjaccumulate_strided!)(
+            dest, f, src_perm, convert(T, β)
+        )
+    end
+    return dest
+end
+function permutedimsconjaccumulate_strided!(dest, f, src_perm, β)
+    Strided._mapreducedim!(f, +, x -> β * x, size(dest), (dest, src_perm))
+    return nothing
+end
+
+function permutedimsconjadd_generic!(dest, isconj::Bool, src, perm, α::Number, β::Number)
+    src_perm = permuteddims(src, perm)
+    f = ConjScale(isconj, α)
+    if iszero(β)
+        dest .= f.(src_perm)
+    else
+        # Dispatched at run time, so the accumulating kernel only compiles when it is used.
+        Base.inferencebarrier(permutedimsconjaccumulate_generic!)(dest, f, src_perm, β)
+    end
+    return dest
+end
+function permutedimsconjaccumulate_generic!(dest, f, src_perm, β)
+    dest .= β .* dest .+ f.(src_perm)
     return nothing
 end
 
@@ -66,88 +170,91 @@ end
     bipermutedimsopadd!(dest, op, src, perm_codomain, perm_domain, α, β) -> dest
 
 `dest = β * dest + α * permutedims(op.(src), (perm_codomain..., perm_domain...))`, where `op`
-is `identity` or `conj`. Overload this to customize permuting.
+is `identity` or `conj`.
+
+See also [`bipermutedimsconjadd!`](@ref).
 """
 function bipermutedimsopadd!(
-        dest, op, src,
-        perm_codomain, perm_domain,
-        α::Number, β::Number
+        dest, op, src, perm_codomain, perm_domain, α::Number, β::Number
     )
-    perm = (perm_codomain..., perm_domain...)
-    check_input(bipermutedimsopadd!, dest, op, src, perm_codomain, perm_domain)
-
-    src′ = permuteddims(src, perm)
-    if SV.isstrided(dest) && SV.isstrided(src′)
-        _opadd!(SV.StridedView(dest), op, SV.StridedView(src′), α, β)
-    else
-        _opadd!(dest, op, src′, α, β)
-    end
-    return dest
+    return bipermutedimsconjadd!(dest, _isconj(op), src, perm_codomain, perm_domain, α, β)
 end
 
-function _opadd!(dest::AbstractArray, op, src::AbstractArray, α, β)
-    if op === identity
-        if iszero(β)
-            dest .= α .* src
-        else
-            dest .= β .* dest .+ α .* src
-        end
+function _isconj(op)
+    if op === conj
+        return true
+    elseif op === identity
+        return false
     else
-        if iszero(β)
-            dest .= α .* op.(src)
-        else
-            dest .= β .* dest .+ α .* op.(src)
-        end
+        throw(ArgumentError("`op` must be `identity` or `conj`, got `$op`"))
     end
-    return dest
 end
 
-_permuteddims_perm(::PermutedDimsArray{<:Any, <:Any, perm}) where {perm} = perm
-_permuteddims_perm(a::PermutedDims) = a.perm
+"""
+    bipermutedimsadd!(dest, src, perm_codomain, perm_domain, α, β) -> dest
 
-function bipermutedimsopadd!(
-        dest, op, src::Union{PermutedDimsArray, PermutedDims},
-        perm_codomain, perm_domain,
-        α::Number, β::Number
-    )
-    w = _permuteddims_perm(src)
-    return bipermutedimsopadd!(
-        dest, op, parent(src),
-        map(j -> w[j], perm_codomain), map(j -> w[j], perm_domain),
-        α, β
-    )
+`dest = β * dest + α * permutedims(src, (perm_codomain..., perm_domain...))`.
+
+See also [`bipermutedimsconjadd!`](@ref).
+"""
+function bipermutedimsadd!(dest, src, perm_codomain, perm_domain, α::Number, β::Number)
+    return bipermutedimsconjadd!(dest, false, src, perm_codomain, perm_domain, α, β)
 end
 
 # ---------------------------------------------------------------------------- #
-# permutedimsopadd! with a flat permutation
+# permutedims*add! with a flat or split permutation
 # ---------------------------------------------------------------------------- #
 
 """
     permutedimsopadd!(dest, op, src, perm, α, β) -> dest
+    permutedimsopadd!(dest, op, src, perm_codomain, perm_domain, α, β) -> dest
 
-`dest = β * dest + α * permutedims(op.(src), perm)`, where `op` is `identity` or `conj`. Same
-as [`bipermutedimsopadd!`](@ref) with an empty `perm_domain`.
+`dest = β * dest + α * permutedims(op.(src), perm)`, where `op` is `identity` or `conj`. The
+permutation is either flat or split into `perm_codomain` and `perm_domain`, as in
+[`bipermutedimsopadd!`](@ref).
 """
-function permutedimsopadd!(
-        dest, op, src, perm, α::Number, β::Number
-    )
+function permutedimsopadd!(dest, op, src, perm, α::Number, β::Number)
     return bipermutedimsopadd!(dest, op, src, perm, (), α, β)
 end
-
-# ---------------------------------------------------------------------------- #
-# Convenience functions that lower to permutedimsopadd!
-# ---------------------------------------------------------------------------- #
-
-"""
-    permutedimsadd!(dest, src, perm, α, β)
-
-`dest = β * dest + α * permutedims(src, perm)`.
-"""
-function permutedimsadd!(
-        dest, src, perm, α::Number, β::Number
-    )
-    return permutedimsopadd!(dest, identity, src, perm, α, β)
+function permutedimsopadd!(dest, op, src, perm_codomain, perm_domain, α::Number, β::Number)
+    return bipermutedimsopadd!(dest, op, src, perm_codomain, perm_domain, α, β)
 end
+
+"""
+    permutedimsconjadd!(dest, isconj::Bool, src, perm, α, β) -> dest
+    permutedimsconjadd!(dest, isconj::Bool, src, perm_codomain, perm_domain, α, β) -> dest
+
+`dest = β * dest + α * op.(permutedims(src, perm))`,
+where `op = isconj ? conj : identity`.
+The permutation is either flat or split into `perm_codomain` and `perm_domain`, as in
+[`bipermutedimsconjadd!`](@ref).
+"""
+function permutedimsconjadd!(dest, isconj::Bool, src, perm, α::Number, β::Number)
+    return bipermutedimsconjadd!(dest, isconj, src, perm, (), α, β)
+end
+function permutedimsconjadd!(
+        dest, isconj::Bool, src, perm_codomain, perm_domain, α::Number, β::Number
+    )
+    return bipermutedimsconjadd!(dest, isconj, src, perm_codomain, perm_domain, α, β)
+end
+
+"""
+    permutedimsadd!(dest, src, perm, α, β) -> dest
+    permutedimsadd!(dest, src, perm_codomain, perm_domain, α, β) -> dest
+
+`dest = β * dest + α * permutedims(src, perm)`. The permutation is either flat or split into
+`perm_codomain` and `perm_domain`, as in [`bipermutedimsadd!`](@ref).
+"""
+function permutedimsadd!(dest, src, perm, α::Number, β::Number)
+    return bipermutedimsadd!(dest, src, perm, (), α, β)
+end
+function permutedimsadd!(dest, src, perm_codomain, perm_domain, α::Number, β::Number)
+    return bipermutedimsadd!(dest, src, perm_codomain, perm_domain, α, β)
+end
+
+# ---------------------------------------------------------------------------- #
+# Convenience functions that lower to permutedimsconjadd!
+# ---------------------------------------------------------------------------- #
 
 """
     scaleadd!(dest, src, α, β)
@@ -155,7 +262,7 @@ end
 `dest = β * dest + α * src`.
 """
 function scaleadd!(dest, src, α::Number, β::Number)
-    return permutedimsopadd!(dest, identity, src, ntuple(identity, ndims(src)), α, β)
+    return permutedimsconjadd!(dest, false, src, ntuple(identity, ndims(src)), α, β)
 end
 
 """
@@ -174,13 +281,12 @@ add!(dest, src) = scaleadd!(dest, src, true, true)
     TensorAlgebra.permutedims!(dest, a, perm_codomain, perm_domain)
 
 In-place counterpart of [`TensorAlgebra.permutedims`](@ref): write the permuted `a` into
-`dest`. The permutation is either flat or split into `perm_codomain` and `perm_domain`.
+`dest`. The permutation is either flat or split into `perm_codomain` and `perm_domain`, as in
+[`bipermutedims!`](@ref).
 """
-function permutedims!(dest, a, perm)
-    return bipermutedimsopadd!(dest, identity, a, perm, (), true, false)
-end
+permutedims!(dest, a, perm) = bipermutedims!(dest, a, perm, ())
 function permutedims!(dest, a, perm_codomain, perm_domain)
-    return bipermutedimsopadd!(dest, identity, a, perm_codomain, perm_domain, true, false)
+    return bipermutedims!(dest, a, perm_codomain, perm_domain)
 end
 
 """
@@ -188,17 +294,8 @@ end
     TensorAlgebra.permutedims(a, perm_codomain, perm_domain)
 
 Out-of-place permutation of `a`. A flat `perm` gives an all-codomain result, and a permutation
-split into `perm_codomain` and `perm_domain` also splits the result. A dense operand ignores the
-split and stores the result flat.
+split into `perm_codomain` and `perm_domain` also splits the result, as in
+[`bipermutedims`](@ref). A dense operand ignores the split and stores the result flat.
 """
-function permutedims(a, perm)
-    dest = similar_map(a, eltype(a), map(p -> axes(a, p), perm), ())
-    return permutedims!(dest, a, perm)
-end
-function permutedims(a, perm_codomain, perm_domain)
-    axes_codomain = map(p -> axes(a, p), perm_codomain)
-    # `similar_map` takes the domain axes un-dualized.
-    axes_domain = map(p -> conj(axes(a, p)), perm_domain)
-    dest = similar_map(a, eltype(a), axes_codomain, axes_domain)
-    return permutedims!(dest, a, perm_codomain, perm_domain)
-end
+permutedims(a, perm) = bipermutedims(a, perm, ())
+permutedims(a, perm_codomain, perm_domain) = bipermutedims(a, perm_codomain, perm_domain)

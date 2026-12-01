@@ -2,7 +2,7 @@
     ContractAlgorithm
 
 Supertype of contraction algorithms, passed as the `alg` keyword of [`contract`](@ref) and
-related functions. A new algorithm implements [`contractpermopadd!`](@ref) with the
+related functions. A new algorithm implements [`contractpermconjadd!`](@ref) with the
 algorithm as its first argument.
 """
 abstract type ContractAlgorithm <: AbstractAlgorithm end

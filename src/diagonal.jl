@@ -9,39 +9,34 @@ permuteddims(a::Diagonal, perm) = a
 
 # Same reasoning for the in-place accumulate: skip the permutation and accumulate
 # straight onto the destination.
-function bipermutedimsopadd!(
-        dest::Diagonal, op, src::Diagonal,
+function bipermutedimsconjadd!(
+        dest::Diagonal, isconj::Bool, src::Diagonal,
         perm_codomain, perm_domain,
         α::Number, β::Number
     )
-    check_input(bipermutedimsopadd!, dest, op, src, perm_codomain, perm_domain)
-    _opadd!(dest.diag, op, src.diag, α, β)
+    check_input(bipermutedimsconjadd!, dest, isconj, src, perm_codomain, perm_domain)
+    permutedimsconjadd!(dest.diag, isconj, src.diag, (1,), α, β)
     return dest
 end
 
 # The bipermutation of a square `Diagonal` is again a square `Diagonal`. This is decided from
 # `src` since the axes alone do not encode that the result is square.
 function allocate_output(
-        ::typeof(permutedimsop),
-        op,
-        src::Diagonal,
-        perm_codomain,
-        perm_domain
+        ::typeof(bipermutedimsconj), isconj::Bool, src::Diagonal, perm_codomain, perm_domain
     )
-    T = Base.promote_op(op, eltype(src))
-    return Diagonal(similar(src.diag, T))
+    return Diagonal(similar(src.diag))
 end
 
 # The `{1,1}` matricization of a `Diagonal` is `a` itself, which keeps it a `Diagonal`
 # downstream.
-function is_output_view(
-        ::typeof(matricizeop), op, a::Diagonal, perm_codomain::Tuple{Int},
+function isoutputview(
+        ::typeof(matricizeconj), isconj::Bool, a::Diagonal, perm_codomain::Tuple{Int},
         perm_domain::Tuple{Int}
     )
-    return op === identity && isidentitybiperm(perm_codomain, perm_domain)
+    return !isconj && isidentitybiperm(perm_codomain, perm_domain)
 end
-function matricizeopview(
-        op, a::Diagonal, perm_codomain::Tuple{Int}, perm_domain::Tuple{Int}
+function matricizeconjview(
+        isconj::Bool, a::Diagonal, perm_codomain::Tuple{Int}, perm_domain::Tuple{Int}
     )
     return a
 end
@@ -62,19 +57,16 @@ end
 # Contracting two `Diagonal`s to a `{1,1}` destination gives a `Diagonal`. Other destination
 # shapes fall back to the generic dense allocation.
 function allocate_output(
-        ::typeof(contract),
+        ::typeof(contractpermconjalign),
         perm_dest_codomain::Tuple{Int}, perm_dest_domain::Tuple{Int},
-        a1::Diagonal, perm1_codomain, perm1_domain,
-        a2::Diagonal, perm2_codomain, perm2_domain
-    )
-    check_input(
-        contract, a1, perm1_codomain, perm1_domain, a2, perm2_codomain, perm2_domain
+        isconj1::Bool, a1::Diagonal, perm1_codomain, perm1_domain,
+        isconj2::Bool, a2::Diagonal, perm2_codomain, perm2_domain
     )
     axes_codomain_dest, _ = output_axes(
-        contract,
+        contractpermconjalign,
         perm_dest_codomain, perm_dest_domain,
-        a1, perm1_codomain, perm1_domain,
-        a2, perm2_codomain, perm2_domain
+        isconj1, axes(a1), perm1_codomain, perm1_domain,
+        isconj2, axes(a2), perm2_codomain, perm2_domain
     )
     T = Base.promote_op(matprod, eltype(a1), eltype(a2))
     return Diagonal(zero!(similar(a1.diag, T, (only(axes_codomain_dest),))))

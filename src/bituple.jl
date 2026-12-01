@@ -1,15 +1,34 @@
-# A tuple split into a codomain part `t1` and a domain part `t2`, which are its two fields. It acts
-# like the flat tuple `(t1..., t2...)` for iteration, indexing, `length` and equality.
-
 unval(::Val{N}) where {N} = N
 
+"""
+    BiTuple(t1::Tuple, t2::Tuple)
+
+A tuple split into a codomain part `t1` and a domain part `t2`, which are its two fields. It
+acts like the flat tuple `(t1..., t2...)` for iteration, indexing, `length` and equality. Use
+[`bituple`](@ref) to split a flat tuple.
+
+# Examples
+
+```jldoctest
+julia> using TensorAlgebra: BiTuple
+
+julia> bt = BiTuple((1, 2), (3,));
+
+julia> bt.t1, bt.t2, length(bt)
+((1, 2), (3,), 3)
+```
+"""
 struct BiTuple{N1, N2, T1 <: NTuple{N1, Any}, T2 <: NTuple{N2, Any}}
     t1::T1
     t2::T2
 end
 
-# Split `t` after its first `N1` entries.
-function BiTuple(t::NTuple{N, Any}, ::Val{N1}) where {N, N1}
+"""
+    bituple(t::Tuple, ::Val{N1}) -> BiTuple
+
+Split `t` into a [`BiTuple`](@ref) after its first `N1` entries.
+"""
+function bituple(t::NTuple{N, Any}, ::Val{N1}) where {N, N1}
     return BiTuple(ntuple(i -> t[i], Val(N1)), ntuple(i -> t[N1 + i], Val(N - N1)))
 end
 
@@ -31,16 +50,15 @@ Base.:(==)(bt::BiTuple, t::Tuple) = Tuple(bt) == t
 Base.:(==)(t::Tuple, bt::BiTuple) = t == Tuple(bt)
 Base.hash(bt::BiTuple, h::UInt) = hash(Tuple(bt), h)
 
-Base.invperm(bt::BiTuple{N1}) where {N1} = BiTuple(invperm(Tuple(bt)), Val(N1))
+function Base.invperm(bt::BiTuple{N1}) where {N1}
+    t = Tuple(bt)
+    TupleTools.isperm(t) || throw(ArgumentError("argument is not a permutation"))
+    return bituple(TupleTools.invperm(t), Val(N1))
+end
 
 # Only single-argument `map` preserves the split, since with several operands the split to keep
 # would be ambiguous.
 Base.map(f, bt::BiTuple) = BiTuple(map(f, bt.t1), map(f, bt.t2))
-bipartition_axes(bt::BiTuple, split...) = bipartition_axes(Tuple(bt), split...)
-bipartition(bt::BiTuple, length1::Val) = bipartition(Tuple(bt), length1)
-function bipartition(bt::BiTuple, group1::Tuple, group2::Tuple)
-    return bipartition(Tuple(bt), group1, group2)
-end
 
 """
     bipartition(t::Tuple, length1::Val) -> (t1, t2)
@@ -50,14 +68,12 @@ Split `t` into two tuples. The first form takes the first `length1` entries as `
 as `t2`. The second form returns `t1 = t[perm1...]` and `t2 = t[perm2...]`.
 """
 function bipartition(t::Tuple, length1::Val)
-    bt = BiTuple(t, length1)
+    bt = bituple(t, length1)
     return bt.t1, bt.t2
 end
 function bipartition(t::Tuple, perm1::Tuple, perm2::Tuple)
     return map(i -> t[i], perm1), map(i -> t[i], perm2)
 end
-# Split `t` by the two groups of a `BiTuple`.
-bipartition(t::Tuple, bt::BiTuple) = bipartition(t, bt.t1, bt.t2)
 
 # Whether `perm_codomain` and `perm_domain` together form a valid bipartitioned permutation.
 isbiperm(perm_codomain, perm_domain) = isperm((perm_codomain..., perm_domain...))

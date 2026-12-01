@@ -1,4 +1,4 @@
-using TensorAlgebra: BiTuple, bipartition, biperm, tuple_indexin
+using TensorAlgebra: BiTuple, bipartition, biperm, bituple, tuple_indexin
 using Test: @test, @test_throws, @testset
 using TestExtras: @constinferred
 
@@ -23,7 +23,7 @@ using TestExtras: @constinferred
     @test Tuple(bt0) == (1,)
 
     # Split constructor: split a flat tuple at the given codomain length.
-    @test (@constinferred BiTuple((3, 4, 5, 2, 1), Val(3))) == BiTuple((3, 4, 5), (2, 1))
+    @test (@constinferred bituple((3, 4, 5, 2, 1), Val(3))) == BiTuple((3, 4, 5), (2, 1))
 
     # Equality ignores the split, comparing the flattened contents: same flat entries compare equal
     # even under a different codomain/domain split, the way array equality ignores block partitioning.
@@ -62,7 +62,6 @@ end
     # The groups must partition the collection.
     @test_throws ArgumentError biperm(("a", "b", "c", "d"), ("c", "b"), ("a",))
 
-    # `bipartition` splits a collection by a biperm or by two index groups.
-    @test bipartition((10, 20, 30, 40), BiTuple((1,), (2, 3, 4))) == ((10,), (20, 30, 40))
-    @test bipartition((10, 20, 30, 40), (1,), (2, 3, 4)) == ((10,), (20, 30, 40))
+    # `bipartition` picks the entries of each permutation.
+    @test bipartition((10, 20, 30, 40), (3,), (4, 1, 2)) == ((30,), (40, 10, 20))
 end
