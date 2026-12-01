@@ -43,14 +43,21 @@ length_codomain(t) = length(t) - length_domain(t)
 checked_findfirst(pred, collection) = something(findfirst(pred, collection))
 
 # codomain <-- domain
-function biperms(::typeof(contract), labels_dest, labels1, labels2)
+function labels_to_biperms(::typeof(contract), labels_dest, labels1, labels2)
     t1, t2 = Tuple(labels1), Tuple(labels2)
     contracted1 = map(in(t2), t1)
-    return biperms(contract, Val(count(contracted1)), labels_dest, t1, t2, contracted1)
+    return labels_to_biperms(
+        contract,
+        Val(count(contracted1)),
+        labels_dest,
+        t1,
+        t2,
+        contracted1
+    )
 end
 # `K`, the number of contracted labels, is a `Val` so the permutations are concretely typed
 # tuples. `contracted1` is the mask of contracted labels in `labels1`.
-function biperms(
+function labels_to_biperms(
         ::typeof(contract), ::Val{K}, labels_dest, labels1, labels2, contracted1
     ) where {K}
     n1, n2 = length(labels1), length(labels2)
