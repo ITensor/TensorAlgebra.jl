@@ -106,7 +106,7 @@ function _contractconjalign(
         contracted1; kwargs...
     ) where {K}
     biperm_dest, biperm1, biperm2 =
-        biperms(contract, Val(K), labels_dest, labels1, labels2, contracted1)
+        labels_to_biperms(contract, Val(K), labels_dest, labels1, labels2, contracted1)
     a_dest = allocate_output(
         contractpermconjalign, biperm_dest..., isconj1, a1, biperm1..., isconj2, a2,
         biperm2...;
@@ -375,7 +375,7 @@ function _contractconjadd!(
         α::Number, β::Number, contracted1; kwargs...
     ) where {K}
     biperm_dest, biperm1, biperm2 =
-        biperms(contract, Val(K), labels_dest, labels1, labels2, contracted1)
+        labels_to_biperms(contract, Val(K), labels_dest, labels1, labels2, contracted1)
     return contractpermconjadd!(
         a_dest, biperm_dest..., isconj1, a1, biperm1..., isconj2, a2, biperm2..., α, β;
         kwargs...

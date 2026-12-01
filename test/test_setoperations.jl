@@ -1,4 +1,4 @@
-using TensorAlgebra: biperms, contract, smallsetdiff, tuple_indexin
+using TensorAlgebra: contract, labels_to_biperms, smallsetdiff, tuple_indexin
 using Test: @test, @test_throws, @testset
 
 @testset "smallsetdiff" begin
@@ -17,15 +17,15 @@ end
     @test tuple_indexin((), (:a, :b)) == ()
 end
 
-@testset "biperms rejects an inconsistent destination" begin
+@testset "labels_to_biperms rejects an inconsistent destination" begin
     # The destination must carry exactly the uncontracted labels.
-    @test_throws ArgumentError biperms(contract, (:i, :j, :k), (:i, :j), (:j, :k))
-    @test_throws ArgumentError biperms(contract, (:i,), (:i, :j), (:j, :k))
+    @test_throws ArgumentError labels_to_biperms(contract, (:i, :j, :k), (:i, :j), (:j, :k))
+    @test_throws ArgumentError labels_to_biperms(contract, (:i,), (:i, :j), (:j, :k))
 end
 
-@testset "biperms with tuple and vector labels agree" begin
+@testset "labels_to_biperms with tuple and vector labels agree" begin
     # A representative multi-index contraction: C_il = A_ijk B_kjl.
-    bp = biperms(contract, (:i, :l), (:i, :j, :k), (:k, :j, :l))
-    @test biperms(contract, [:i, :l], (:i, :j, :k), (:k, :j, :l)) == bp
-    @test biperms(contract, (:i, :l), [:i, :j, :k], [:k, :j, :l]) == bp
+    bp = labels_to_biperms(contract, (:i, :l), (:i, :j, :k), (:k, :j, :l))
+    @test labels_to_biperms(contract, [:i, :l], (:i, :j, :k), (:k, :j, :l)) == bp
+    @test labels_to_biperms(contract, (:i, :l), [:i, :j, :k], [:k, :j, :l]) == bp
 end

@@ -1,9 +1,9 @@
 using Mooncake: Mooncake
 using Random: Random
 using TensorAlgebra: BiTuple, ContractAlgorithm, DefaultContractAlgorithm,
-    MatricizeContract, allocate_output, biperm, biperms, contract, contract!,
-    contract_labels, contractadd!, contractpermadd!, contractpermconjalign,
-    default_algorithm, select_algorithm
+    MatricizeContract, allocate_output, biperm, contract, contract!, contract_labels,
+    contractadd!, contractpermadd!, contractpermconjalign, default_algorithm,
+    labels_to_biperms, select_algorithm
 using Test: @test, @testset
 
 @testset "MooncakeExt" begin
@@ -38,7 +38,8 @@ using Test: @test, @testset
             rng, biperm, (1, 2, 3), (1, 2), (3,); mode, is_primitive
         )
         Mooncake.TestUtils.test_rule(
-            rng, biperms, contract, labels_dest, labels1, labels2; mode, is_primitive
+            rng, labels_to_biperms, contract, labels_dest, labels1, labels2; mode,
+            is_primitive
         )
         Mooncake.TestUtils.test_rule(
             rng, contract_labels, labels1, labels2; mode, is_primitive
