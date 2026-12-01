@@ -73,7 +73,7 @@ function _contractalign(
         contracted1; kwargs...
     ) where {K}
     biperm_dest, biperm1, biperm2 =
-        biperms(contract, Val(K), labels_dest, labels1, labels2, contracted1)
+        labels_to_biperms(contract, Val(K), labels_dest, labels1, labels2, contracted1)
     return contractpermalign(
         biperm_dest..., a1, biperm1..., a2, biperm2...; kwargs...
     )
@@ -253,7 +253,7 @@ function _contractopadd!(
         α::Number, β::Number, contracted1; kwargs...
     ) where {K}
     biperm_dest, biperm1, biperm2 =
-        biperms(contract, Val(K), labels_dest, labels1, labels2, contracted1)
+        labels_to_biperms(contract, Val(K), labels_dest, labels1, labels2, contracted1)
     return contractpermopadd!(
         a_dest, biperm_dest..., op1, a1, biperm1..., op2, a2, biperm2..., α, β; kwargs...
     )
