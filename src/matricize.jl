@@ -181,7 +181,8 @@ end
     matricizeconjcopy(isconj::Bool, a, perm_codomain, perm_domain) -> m
 
 Matricize `op.(a)` into new storage that the caller owns,
-where `op = isconj ? conj : identity`.
+where `op = isconj ? conj : identity`. Customize it through [`allocate_output`](@ref) and
+[`matricizeconj!`](@ref).
 
 See also [`matricizeopcopy`](@ref).
 """
@@ -232,8 +233,8 @@ end
     matricizeconj!(dest, isconj::Bool, a, perm_codomain, perm_domain) -> dest
 
 Write the matricization of `op.(a)` into the matrix `dest`,
-where `op = isconj ? conj : identity`.
-Overload this together with [`allocate_output`](@ref), which allocates `dest`.
+where `op = isconj ? conj : identity`. Overload this together with
+`allocate_output(matricizeconj, isconj, a, perm_codomain, perm_domain)`, which allocates `dest`.
 
 See also [`matricizeop!`](@ref).
 """
@@ -257,23 +258,56 @@ end
 
 Whether `f` called with `args` returns a result sharing memory with its input. Defaults to
 `false`. Overload it together with the function that builds the view, such as
-[`matricizeconjview`](@ref).
+[`matricizeconjview`](@ref) or [`unmatricizeview`](@ref).
 """
 isoutputview(f, args...) = false
+
+# =====================================  unmatricize  ======================================
 
 """
     unmatricize(m, axes_codomain, axes_domain) -> a
 
 Unfold the matrix `m` into an array with axes `(axes_codomain..., conj.(axes_domain)...)`,
-undoing [`matricize`](@ref) with the dimensions in order.
+undoing [`matricize`](@ref) with the dimensions in order. The result may share
+`m`'s memory.
+
+See also [`unmatricizeview`](@ref), [`unmatricizecopy`](@ref), [`unmatricizeadd!`](@ref).
 """
-function unmatricize end
+function unmatricize(m, axes_codomain, axes_domain)
+    isoutputview(unmatricize, m, axes_codomain, axes_domain) &&
+        return unmatricizeview(m, axes_codomain, axes_domain)
+    return unmatricizecopy(m, axes_codomain, axes_domain)
+end
+
+"""
+    unmatricizecopy(m, axes_codomain, axes_domain) -> a
+
+Unfold the matrix `m` like [`unmatricize`](@ref), into new storage that the caller owns. Overload
+`allocate_output(unmatricize, m, axes_codomain, axes_domain)` and [`unmatricizeadd!`](@ref) to
+customize it.
+"""
+function unmatricizecopy(m, axes_codomain, axes_domain)
+    a = allocate_output(unmatricize, m, axes_codomain, axes_domain)
+    return unmatricize!(a, m, Val(length(axes_codomain)))
+end
+
+"""
+    unmatricizeview(m, axes_codomain, axes_domain) -> a
+
+Unfold the matrix `m` like [`unmatricize`](@ref), as an array sharing `m`'s memory. Overload this
+for the arguments where [`isoutputview`](@ref) returns `true`, and
+[`unmatricizeadd!`](@ref) reads the matrix through it.
+"""
+function unmatricizeview(m, axes_codomain, axes_domain)
+    return throw(MethodError(unmatricizeview, (m, axes_codomain, axes_domain)))
+end
 
 """
     unmatricizeadd!(a_dest, m, perm_codomain, perm_domain, α, β) -> a_dest
 
 `a_dest = β * a_dest + α * a`, where `a` is the array whose matricization with
-`(perm_codomain, perm_domain)` is `m`.
+`(perm_codomain, perm_domain)` is `m`. Overload this together with
+`allocate_output(unmatricize, m, axes_codomain, axes_domain)`, which allocates `a_dest`.
 """
 function unmatricizeadd!(
         a_dest, m,
@@ -284,7 +318,7 @@ function unmatricizeadd!(
     ndims(a_dest) == length(biperm_src) ||
         throw(ArgumentError("destination does not match permutation"))
     axes_codomain, axes_domain = bipartition(axes(a_dest), perm_codomain, perm_domain)
-    a_perm = unmatricize(m, axes_codomain, conj.(axes_domain))
+    a_perm = unmatricizeview(m, axes_codomain, conj.(axes_domain))
     biperm_dest = invperm(biperm_src)
     return bipermutedimsconjadd!(
         a_dest,
@@ -317,7 +351,8 @@ end
 # ================================  dense (reshape) hooks  ===================================
 # A `DenseArray` is matricized as a view: the reshape when the dimensions are already in order,
 # and its `transpose`, or `adjoint` when conjugating, at the swapped split. Other arrays are copied
-# by default, since their reshape is a wrapper that `mul!` doesn't send to BLAS.
+# by default, since their reshape is a wrapper that `mul!` doesn't send to BLAS and that is slow
+# to read.
 function isoutputview(
         ::typeof(matricizeconj), isconj::Bool, a::DenseArray, perm_codomain, perm_domain
     )
@@ -356,7 +391,16 @@ function check_input(::typeof(unmatricize), m, axes_codomain, axes_domain)
     ) || throw(DimensionMismatch("`unmatricize` axes do not match the matrix size"))
     return nothing
 end
-function unmatricize(m::AbstractMatrix, axes_codomain, axes_domain)
+isoutputview(::typeof(unmatricize), m::DenseArray, axes_codomain, axes_domain) = true
+function unmatricizeview(m::AbstractMatrix, axes_codomain, axes_domain)
     check_input(unmatricize, m, axes_codomain, axes_domain)
     return reshape(m, (axes_codomain..., conj.(axes_domain)...))
+end
+function allocate_output(
+        ::typeof(unmatricize),
+        m::AbstractMatrix,
+        axes_codomain,
+        axes_domain
+    )
+    return similar(m, eltype(m), (axes_codomain..., conj.(axes_domain)...))
 end
