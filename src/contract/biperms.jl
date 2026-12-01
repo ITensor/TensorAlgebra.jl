@@ -14,15 +14,8 @@ end
 # (`Base.indexin` builds a `Dict`), for the small collections here.
 tuple_indexin(x::Tuple, y) = map(v -> findfirst(==(v), y), x)
 
-"""
-    biperm(t, t1, t2) -> (p1, p2)
-
-Locate the groups `t1` and `t2` within `t`, returning the positions of `t1` as
-`p1` and the positions of `t2` as `p2`. The groups `t1` and `t2` must partition
-`t`, so the concatenation `(p1..., p2...)` is a permutation of `eachindex(t)` and
-the pair `(p1, p2)` is a bipartitioned permutation (a "biperm") splitting `t`
-into a codomain `p1` and a domain `p2`.
-"""
+# The positions of the groups `t1` and `t2` within `t`, which they must partition, as a
+# bipartitioned permutation.
 function biperm(t, t1, t2)
     length(t1) + length(t2) == length(t) || throw(
         ArgumentError(
