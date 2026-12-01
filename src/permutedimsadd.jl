@@ -277,11 +277,11 @@ add!(dest, src) = scaleadd!(dest, src, true, true)
 # ---------------------------------------------------------------------------- #
 
 """
-    permutedims!(dest, a, perm)
-    permutedims!(dest, a, perm_codomain, perm_domain)
+    TensorAlgebra.permutedims!(dest, a, perm)
+    TensorAlgebra.permutedims!(dest, a, perm_codomain, perm_domain)
 
-In-place counterpart of [`permutedims`](@ref): write the permuted `a` into `dest`. The
-permutation is either flat or split into `perm_codomain` and `perm_domain`, as in
+In-place counterpart of [`TensorAlgebra.permutedims`](@ref): write the permuted `a` into
+`dest`. The permutation is either flat or split into `perm_codomain` and `perm_domain`, as in
 [`bipermutedims!`](@ref).
 """
 permutedims!(dest, a, perm) = bipermutedims!(dest, a, perm, ())
@@ -290,8 +290,8 @@ function permutedims!(dest, a, perm_codomain, perm_domain)
 end
 
 """
-    permutedims(a, perm)
-    permutedims(a, perm_codomain, perm_domain)
+    TensorAlgebra.permutedims(a, perm)
+    TensorAlgebra.permutedims(a, perm_codomain, perm_domain)
 
 Out-of-place permutation of `a`. A flat `perm` gives an all-codomain result, and a permutation
 split into `perm_codomain` and `perm_domain` also splits the result, as in

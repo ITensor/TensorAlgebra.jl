@@ -30,11 +30,11 @@ function similar_map(prototype, axes_codomain, axes_domain)
 end
 
 """
-    zeros([T,] axes) -> A
-    ones([T,] axes) -> A
-    randn([rng,] [T,] axes) -> A
-    rand([rng,] [T,] axes) -> A
-    fill(v, axes) -> A
+    TensorAlgebra.zeros([T,] axes) -> A
+    TensorAlgebra.ones([T,] axes) -> A
+    TensorAlgebra.randn([rng,] [T,] axes) -> A
+    TensorAlgebra.rand([rng,] [T,] axes) -> A
+    TensorAlgebra.fill(v, axes) -> A
 
 Construct an array with the given `axes`, a tuple of axes, filled with zeros, ones,
 normally-distributed values, uniformly-distributed values, or the value `v`. Unlike
