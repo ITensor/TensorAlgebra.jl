@@ -45,6 +45,12 @@ function bipermutedimsopadd! end
 
 Throw an error if `args` are not valid arguments to `f`. Methods of `f` call it to validate
 their arguments.
+
+Only the functions that do the work have a check, and it takes the function's full argument
+list. The in-place function, such as [`contractpermopadd!`](@ref), validates its inputs and its
+destination. The out-of-place function, such as [`contractpermopalign`](@ref), validates the
+inputs before [`allocate_output`](@ref) and [`output_axes`](@ref) use them, which share its key.
+Functions that forward to these have no check of their own.
 """
 function check_input end
 
