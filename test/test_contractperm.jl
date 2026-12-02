@@ -94,6 +94,11 @@ using Test: @test, @test_throws, @testset
             c = contractpermopscalealign((3, 1), (2,), op1, a1, p1..., op2, a2, p2..., im)
             @test eltype(c) === complex(elt)
             @test c ≈ im * permutedims(ref_op, (3, 1, 2))
+            c! = zero(c)
+            TensorAlgebra.contractpermopscale!(
+                c!, (3, 1), (2,), op1, a1, p1..., op2, a2, p2..., im
+            )
+            @test c! ≈ c
         end
     end
 

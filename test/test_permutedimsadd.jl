@@ -235,6 +235,9 @@ end
         b = TensorAlgebra.bipermutedimsopscale(op, a, pc, pd, im)
         @test eltype(b) === complex(elt)
         @test b ≈ im * ref
+        b! = zero(b)
+        TensorAlgebra.bipermutedimsopscale!(b!, op, a, pc, pd, im)
+        @test b! ≈ b
         c = randn(elt, size(ref))
         s = TensorAlgebra.bipermutedimsopadd(c, op, a, pc, pd, 2, im)
         @test eltype(s) === complex(elt)

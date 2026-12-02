@@ -118,6 +118,7 @@ function output_axes(
     # `similar_map` takes the domain axes un-dualized.
     return axes_codomain_dest, conj.(axes_domain_dest)
 end
+# Deprecated key, forwarding to `contractpermopalign`. Remove in the next breaking release.
 function output_axes(
         ::typeof(contractpermalign),
         perm_dest_codomain, perm_dest_domain,

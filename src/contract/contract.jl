@@ -194,6 +194,29 @@ function contractpermopscalealign(
         op2, a2, perm2_codomain, perm2_domain,
         α
     )
+    return contractpermopscale!(
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain,
+        α; kwargs...
+    )
+end
+
+"""
+    contractpermopscale!(a_dest, perm_dest_codomain, perm_dest_domain,
+                         op1, a1, perm1_codomain, perm1_domain,
+                         op2, a2, perm2_codomain, perm2_domain, α; alg = nothing) -> a_dest
+
+In-place counterpart of [`contractpermopscalealign`](@ref): overwrite `a_dest` with `α` times
+the contraction of `op1.(a1)` with `op2.(a2)`.
+"""
+function contractpermopscale!(
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain,
+        α::Number;
+        kwargs...
+    )
     return contractpermopadd!(
         a_dest, perm_dest_codomain, perm_dest_domain,
         op1, a1, perm1_codomain, perm1_domain,
