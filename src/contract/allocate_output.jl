@@ -135,10 +135,11 @@ end
 # TODO: Use `ArrayLayouts`-like `MulAdd` object,
 # i.e. `ContractAdd`?
 function allocate_output(
-        ::typeof(contractpermopalign),
+        ::typeof(contractpermopscalealign),
         perm_dest_codomain, perm_dest_domain,
         op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain
+        op2, a2, perm2_codomain, perm2_domain,
+        α
     )
     axes_codomain_dest, axes_domain_dest = output_axes(
         contractpermopalign,
@@ -146,8 +147,22 @@ function allocate_output(
         op1, a1, perm1_codomain, perm1_domain,
         op2, a2, perm2_codomain, perm2_domain
     )
-    T = Base.promote_op(matprod, eltype(a1), eltype(a2))
+    T = Base.promote_op(*, typeof(α), Base.promote_op(matprod, eltype(a1), eltype(a2)))
     return zero!(similar_map(a1, T, axes_codomain_dest, axes_domain_dest))
+end
+function allocate_output(
+        ::typeof(contractpermopalign),
+        perm_dest_codomain, perm_dest_domain,
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain
+    )
+    return allocate_output(
+        contractpermopscalealign,
+        perm_dest_codomain, perm_dest_domain,
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain,
+        true
+    )
 end
 function allocate_output(
         ::typeof(contractpermalign),

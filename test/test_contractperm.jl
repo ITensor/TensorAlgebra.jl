@@ -1,6 +1,7 @@
 using StableRNGs: StableRNG
 using TensorAlgebra: TensorAlgebra, MatricizeContract, contractperm, contractperm!,
-    contractpermadd!, contractpermalign, contractpermopadd!, contractpermopalign
+    contractpermadd!, contractpermalign, contractpermopadd!, contractpermopalign,
+    contractpermopscalealign
 using Test: @test, @test_throws, @testset
 
 # The bipermutation rungs of the contract ladder, called directly. The labels entry points only
@@ -84,6 +85,15 @@ using Test: @test, @test_throws, @testset
             ref_op = reshape(reshape(op1.(a1), 6, 4) * op2.(a2), 2, 3, 5)
             @test contractpermopalign((3, 1), (2,), op1, a1, p1..., op2, a2, p2...) ≈
                 permutedims(ref_op, (3, 1, 2))
+        end
+    end
+
+    @testset "contractpermopscalealign scales and promotes" begin
+        for (op1, op2) in ((identity, identity), (conj, identity))
+            ref_op = reshape(reshape(op1.(a1), 6, 4) * op2.(a2), 2, 3, 5)
+            c = contractpermopscalealign((3, 1), (2,), op1, a1, p1..., op2, a2, p2..., im)
+            @test eltype(c) === complex(elt)
+            @test c ≈ im * permutedims(ref_op, (3, 1, 2))
         end
     end
 

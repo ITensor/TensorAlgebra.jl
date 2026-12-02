@@ -74,13 +74,27 @@ Return `op.(permutedims(a, (perm_codomain..., perm_domain...)))` in new storage,
 `identity` or `conj`, with the dimensions `perm_codomain` in the codomain and `perm_domain` in
 the domain.
 """
+# Transition method: allocates through the `permutedimsop` key, since registered downstream
+# releases overload it. Forward to `bipermutedimsopscale` with `α = true` once they overload the
+# `bipermutedimsopscale` key instead.
 function bipermutedimsop(op, a, perm_codomain, perm_domain)
     dest = allocate_output(permutedimsop, op, a, perm_codomain, perm_domain)
     return bipermutedimsopadd!(dest, op, a, perm_codomain, perm_domain, true, false)
 end
 
-function allocate_output(::typeof(bipermutedimsop), op, src, perm_co, perm_do)
-    T = Base.promote_op(op, eltype(src))
+"""
+    bipermutedimsopscale(op, a, perm_codomain, perm_domain, α)
+
+Return `α * op.(permutedims(a, (perm_codomain..., perm_domain...)))` in new storage, as in
+[`bipermutedimsop`](@ref), with the element type promoted over `α`.
+"""
+function bipermutedimsopscale(op, a, perm_codomain, perm_domain, α::Number)
+    dest = allocate_output(bipermutedimsopscale, op, a, perm_codomain, perm_domain, α)
+    return bipermutedimsopadd!(dest, op, a, perm_codomain, perm_domain, α, false)
+end
+
+function allocate_output(::typeof(bipermutedimsopscale), op, src, perm_co, perm_do, α)
+    T = Base.promote_op(*, typeof(α), Base.promote_op(op, eltype(src)))
     axes_co = map(i -> op(axes(src, i)), perm_co)
     axes_do = map(i -> op(axes(src, i)), perm_do)
     # `similar_map` takes the domain axes un-dualized.
@@ -88,8 +102,8 @@ function allocate_output(::typeof(bipermutedimsop), op, src, perm_co, perm_do)
 end
 # Deprecated key, still overloaded downstream. `bipermutedimsop` still calls it so that those
 # overloads are reached.
-function allocate_output(::typeof(permutedimsop), args...)
-    return allocate_output(bipermutedimsop, args...)
+function allocate_output(::typeof(permutedimsop), op, src, perm_co, perm_do)
+    return allocate_output(bipermutedimsopscale, op, src, perm_co, perm_do, true)
 end
 
 """
