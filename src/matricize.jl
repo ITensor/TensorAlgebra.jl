@@ -74,10 +74,9 @@ Return `op.(permutedims(a, (perm_codomain..., perm_domain...)))` in new storage,
 `identity` or `conj`, with the dimensions `perm_codomain` in the codomain and `perm_domain` in
 the domain.
 """
-# Transition method: allocates through the `permutedimsop` key, since registered downstream
-# releases overload it. Forward to `bipermutedimsopscale` with `α = true` once they overload the
-# `bipermutedimsopscale` key instead.
 function bipermutedimsop(op, a, perm_codomain, perm_domain)
+    # Allocates through the `permutedimsop` key, since registered downstream releases overload it.
+    # Forward to `bipermutedimsopscale` with `α = true` once they overload its key instead.
     dest = allocate_output(permutedimsop, op, a, perm_codomain, perm_domain)
     return bipermutedimsopadd!(dest, op, a, perm_codomain, perm_domain, true, false)
 end
