@@ -12,10 +12,11 @@ function contractpermopadd!(
     invperm_codomain, invperm_domain =
         bipartition(invperm(biperm_dest), Val(length(biperm1_codomain)))
     check_input(
-        contract!,
-        a_dest, invperm_codomain, invperm_domain,
-        a1, biperm1_codomain, biperm1_domain,
-        a2, biperm2_codomain, biperm2_domain
+        contractpermopadd!,
+        a_dest, biperm_dest_codomain, biperm_dest_domain,
+        op1, a1, biperm1_codomain, biperm1_domain,
+        op2, a2, biperm2_codomain, biperm2_domain,
+        α, β
     )
     a1_mat = matricizeop(op1, a1, biperm1_codomain, biperm1_domain)
     a2_mat = matricizeop(op2, a2, biperm2_codomain, biperm2_domain)

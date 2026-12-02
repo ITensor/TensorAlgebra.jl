@@ -43,8 +43,8 @@ function bipermutedimsopadd! end
 """
     check_input(f, args...)
 
-Throw an error if `args` are not valid arguments to `f`. Methods of `f` call it to validate
-their arguments.
+Throw an error if `args` are not valid arguments to `f`. Generally the innermost function, such
+as an in-place one like [`contractpermopadd!`](@ref), calls it.
 """
 function check_input end
 

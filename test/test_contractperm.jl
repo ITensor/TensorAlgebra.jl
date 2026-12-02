@@ -1,6 +1,6 @@
 using StableRNGs: StableRNG
 using TensorAlgebra: TensorAlgebra, MatricizeContract, contractperm, contractperm!,
-    contractpermadd!, contractpermalign, contractpermopadd!
+    contractpermadd!, contractpermalign, contractpermopadd!, contractpermopalign
 using Test: @test, @test_throws, @testset
 
 # The bipermutation rungs of the contract ladder, called directly. The labels entry points only
@@ -77,6 +77,72 @@ using Test: @test, @test_throws, @testset
             dest_half, (3, 1), (2,), conj, a1, p1..., identity, a2, p2..., true, false
         )
         @test dest_half ≈ half_ref
+    end
+
+    @testset "contractpermopalign applies each operand's op" begin
+        for (op1, op2) in ((identity, identity), (conj, identity), (conj, conj))
+            ref_op = reshape(reshape(op1.(a1), 6, 4) * op2.(a2), 2, 3, 5)
+            @test contractpermopalign((3, 1), (2,), op1, a1, p1..., op2, a2, p2...) ≈
+                permutedims(ref_op, (3, 1, 2))
+        end
+    end
+
+    @testset "in-place destinations are checked" begin
+        # Right number of dimensions but permuted axes.
+        @test_throws DimensionMismatch contractpermopadd!(
+            zeros(elt, 5, 3, 2), (1, 2), (3,), identity, a1, p1..., identity, a2, p2...,
+            true, false
+        )
+        @test_throws ArgumentError contractpermopadd!(
+            zeros(elt, 2, 3, 5), (1, 2), (3,), abs, a1, p1..., identity, a2, p2...,
+            true, false
+        )
+    end
+
+    @testset "deprecated check and allocation keys forward" begin
+        @test isnothing(
+            TensorAlgebra.check_input(TensorAlgebra.contract, a1, p1..., a2, p2...)
+        )
+        @test_throws ArgumentError TensorAlgebra.check_input(
+            TensorAlgebra.contract, a1, p1..., randn(rng, elt, 3, 5), p2...
+        )
+        # Downstream callers pass the inverse destination permutation, so only its validity is
+        # checked.
+        @test isnothing(
+            TensorAlgebra.check_input(
+                TensorAlgebra.contract!, zeros(elt, 5, 2, 3), (2, 3), (1,),
+                a1, p1..., a2, p2...
+            )
+        )
+        @test TensorAlgebra.output_axes(
+            TensorAlgebra.contract,
+            (1, 2),
+            (3,),
+            a1,
+            p1...,
+            a2,
+            p2...
+        ) ==
+            TensorAlgebra.output_axes(
+            TensorAlgebra.contractpermalign,
+            (1, 2),
+            (3,),
+            a1,
+            p1...,
+            a2,
+            p2...
+        )
+        @test size(
+            TensorAlgebra.allocate_output(
+                TensorAlgebra.contract,
+                (1, 2),
+                (3,),
+                a1,
+                p1...,
+                a2,
+                p2...
+            )
+        ) == (2, 3, 5)
     end
 
     @testset "malformed destinations and algorithms are rejected" begin
