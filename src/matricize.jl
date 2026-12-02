@@ -39,14 +39,6 @@ Allocate the destination that `f` writes its result into when called with `args`
 """
 function allocate_output end
 
-function allocate_output(::typeof(permutedimsop), op, src, perm_co, perm_do)
-    T = Base.promote_op(op, eltype(src))
-    axes_co = map(i -> op(axes(src, i)), perm_co)
-    axes_do = map(i -> op(axes(src, i)), perm_do)
-    # `similar_map` takes the domain axes un-dualized.
-    return similar_map(src, T, axes_co, conj.(axes_do))
-end
-
 """
     bipermutedims(a, perm_codomain, perm_domain)
 
@@ -83,11 +75,21 @@ Return `op.(permutedims(a, (perm_codomain..., perm_domain...)))` in new storage,
 the domain.
 """
 function bipermutedimsop(op, a, perm_codomain, perm_domain)
-    # `bipermutedimsopadd!` checks against the destination built from the same permutation, so
-    # it cannot catch an invalid one.
-    check_biperm(a, perm_codomain, perm_domain)
     dest = allocate_output(permutedimsop, op, a, perm_codomain, perm_domain)
     return bipermutedimsopadd!(dest, op, a, perm_codomain, perm_domain, true, false)
+end
+
+function allocate_output(::typeof(bipermutedimsop), op, src, perm_co, perm_do)
+    T = Base.promote_op(op, eltype(src))
+    axes_co = map(i -> op(axes(src, i)), perm_co)
+    axes_do = map(i -> op(axes(src, i)), perm_do)
+    # `similar_map` takes the domain axes un-dualized.
+    return similar_map(src, T, axes_co, conj.(axes_do))
+end
+# Deprecated key, still overloaded downstream. `bipermutedimsop` still calls it so that those
+# overloads are reached.
+function allocate_output(::typeof(permutedimsop), args...)
+    return allocate_output(bipermutedimsop, args...)
 end
 
 """

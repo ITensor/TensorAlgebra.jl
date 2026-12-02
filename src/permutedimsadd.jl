@@ -54,6 +54,7 @@ function check_input(
     )
     op === identity || op === conj ||
         throw(ArgumentError("`op` must be `identity` or `conj`, got `$op`"))
+    check_biperm(src, perm_codomain, perm_domain)
     perm = (perm_codomain..., perm_domain...)
     ndims(dest) == length(perm) ||
         throw(DimensionMismatch("destination ndims does not match permutation length"))

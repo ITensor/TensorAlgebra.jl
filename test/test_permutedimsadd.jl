@@ -228,6 +228,11 @@ end
         @test permutedimsop(op, a, perm) ≈ ref
         @test permutedimsop(op, a, pc, pd) ≈ ref
         @test bipermutedimsop(op, a, pc, pd) ≈ ref
+        for f in (bipermutedimsop, permutedimsop)
+            dest = TensorAlgebra.allocate_output(f, op, a, pc, pd)
+            @test dest isa Array{elt, 3}
+            @test axes(dest) == axes(ref)
+        end
         for f! in (
                 dest -> permutedimsop!(dest, op, a, perm),
                 dest -> permutedimsop!(dest, op, a, pc, pd),
