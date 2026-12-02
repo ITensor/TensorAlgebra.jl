@@ -30,10 +30,11 @@ function TA.contractpermopadd!(
         α::Number, β::Number
     )
     TA.check_input(
-        TA.contract!,
+        TA.contractpermopadd!,
         a_dest, perm_dest_codomain, perm_dest_domain,
-        a1, perm1_codomain, perm1_domain,
-        a2, perm2_codomain, perm2_domain
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain,
+        α, β
     )
     permblocks1 = Tuple.((perm1_codomain, perm1_domain))
     permblocks2 = Tuple.((perm2_codomain, perm2_domain))

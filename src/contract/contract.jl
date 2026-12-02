@@ -135,6 +135,50 @@ function contractpermalign(
 end
 
 """
+    contractpermopalign(perm_dest_codomain, perm_dest_domain,
+                        op1, a1, perm1_codomain, perm1_domain,
+                        op2, a2, perm2_codomain, perm2_domain; alg = nothing) -> a_dest
+
+Contract `op1.(a1)` with `op2.(a2)` as in [`contractpermalign`](@ref). Each `op` is `identity`
+or `conj`.
+"""
+function contractpermopalign(
+        perm_dest_codomain, perm_dest_domain,
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain;
+        kwargs...
+    )
+    a_dest = allocate_output(
+        contractpermopalign,
+        perm_dest_codomain, perm_dest_domain,
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain
+    )
+    return contractpermopadd!(
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain,
+        true, false; kwargs...
+    )
+end
+# Transition method: without an `op`, take the `contractpermalign` path, since registered
+# downstream releases overload it and the `allocate_output(contract, ...)` it calls. Remove once
+# they overload `contractpermopalign` instead.
+function contractpermopalign(
+        perm_dest_codomain, perm_dest_domain,
+        ::typeof(identity), a1, perm1_codomain, perm1_domain,
+        ::typeof(identity), a2, perm2_codomain, perm2_domain;
+        kwargs...
+    )
+    return contractpermalign(
+        perm_dest_codomain, perm_dest_domain,
+        a1, perm1_codomain, perm1_domain,
+        a2, perm2_codomain, perm2_domain;
+        kwargs...
+    )
+end
+
+"""
     contract!(a_dest, labels_dest, a1, labels1, a2, labels2; alg = nothing) -> a_dest
 
 Overwrite `a_dest`, with dimensions labeled by `labels_dest`, with the contraction of `a1` and
