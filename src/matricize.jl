@@ -27,13 +27,9 @@ Return `op.(permutedims(src, perm))` in new storage, where `op` is `identity` or
 `perm` gives an all-codomain result, and with `perm_codomain` and `perm_domain` the dimensions
 `perm_codomain` are in the codomain and `perm_domain` in the domain.
 """
-permutedimsop(op, src, perm) = permutedimsop(op, src, perm, ())
+permutedimsop(op, src, perm) = bipermutedimsop(op, src, perm, ())
 function permutedimsop(op, src, perm_codomain, perm_domain)
-    # `bipermutedimsopadd!` checks against the destination built from the same permutation, so
-    # it cannot catch an invalid one.
-    check_biperm(src, perm_codomain, perm_domain)
-    dest = allocate_output(permutedimsop, op, src, perm_codomain, perm_domain)
-    return bipermutedimsopadd!(dest, op, src, perm_codomain, perm_domain, true, false)
+    return bipermutedimsop(op, src, perm_codomain, perm_domain)
 end
 
 """
@@ -58,7 +54,7 @@ Return `permutedims(a, (perm_codomain..., perm_domain...))` in new storage, with
 dimensions `perm_codomain` in the codomain and `perm_domain` in the domain.
 """
 function bipermutedims(a, perm1, perm2)
-    return permutedimsop(identity, a, perm1, perm2)
+    return bipermutedimsop(identity, a, perm1, perm2)
 end
 
 """
@@ -87,7 +83,11 @@ Return `op.(permutedims(a, (perm_codomain..., perm_domain...)))` in new storage,
 the domain.
 """
 function bipermutedimsop(op, a, perm_codomain, perm_domain)
-    return permutedimsop(op, a, perm_codomain, perm_domain)
+    # `bipermutedimsopadd!` checks against the destination built from the same permutation, so
+    # it cannot catch an invalid one.
+    check_biperm(a, perm_codomain, perm_domain)
+    dest = allocate_output(permutedimsop, op, a, perm_codomain, perm_domain)
+    return bipermutedimsopadd!(dest, op, a, perm_codomain, perm_domain, true, false)
 end
 
 """

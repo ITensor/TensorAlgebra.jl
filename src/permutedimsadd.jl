@@ -220,13 +220,8 @@ split into `perm_codomain` and `perm_domain` also splits the result. A dense ope
 split and stores the result flat.
 """
 function permutedims(a, perm)
-    dest = similar_map(a, eltype(a), map(p -> axes(a, p), perm), ())
-    return permutedims!(dest, a, perm)
+    return bipermutedims(a, perm, ())
 end
 function permutedims(a, perm_codomain, perm_domain)
-    axes_codomain = map(p -> axes(a, p), perm_codomain)
-    # `similar_map` takes the domain axes un-dualized.
-    axes_domain = map(p -> conj(axes(a, p)), perm_domain)
-    dest = similar_map(a, eltype(a), axes_codomain, axes_domain)
-    return permutedims!(dest, a, perm_codomain, perm_domain)
+    return bipermutedims(a, perm_codomain, perm_domain)
 end
