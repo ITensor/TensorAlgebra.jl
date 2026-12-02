@@ -22,13 +22,9 @@ end
 # The bipermutation of a square `Diagonal` is again a square `Diagonal`. This is decided from
 # `src` since the axes alone do not encode that the result is square.
 function allocate_output(
-        ::typeof(permutedimsop),
-        op,
-        src::Diagonal,
-        perm_codomain,
-        perm_domain
+        ::typeof(bipermutedimsopscale), op, src::Diagonal, perm_codomain, perm_domain, α
     )
-    T = Base.promote_op(op, eltype(src))
+    T = Base.promote_op(*, typeof(α), Base.promote_op(op, eltype(src)))
     return Diagonal(similar(src.diag, T))
 end
 

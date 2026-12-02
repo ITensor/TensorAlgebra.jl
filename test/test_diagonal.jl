@@ -151,6 +151,9 @@ using Test: @test, @test_throws, @testset
         )
         @test cc isa Diagonal
         @test cc ≈ conj(d) * conj(d2)
+        ps = TensorAlgebra.bipermutedimsopscale(identity, d, (2,), (1,), im)
+        @test ps isa Diagonal{<:Complex}
+        @test ps ≈ im * d
         cg = TensorAlgebra.contractpermalign((1, 2), (), d, (1,), (2,), d2, (1,), (2,))
         @test !(cg isa Diagonal)
         @test cg ≈ d * d2

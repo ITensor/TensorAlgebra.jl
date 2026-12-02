@@ -75,21 +75,55 @@ Return `op.(permutedims(a, (perm_codomain..., perm_domain...)))` in new storage,
 the domain.
 """
 function bipermutedimsop(op, a, perm_codomain, perm_domain)
+    # Allocates through the `permutedimsop` key, since registered downstream releases overload it.
+    # Forward to `bipermutedimsopscale` with `α = true` once they overload its key instead.
     dest = allocate_output(permutedimsop, op, a, perm_codomain, perm_domain)
     return bipermutedimsopadd!(dest, op, a, perm_codomain, perm_domain, true, false)
 end
 
-function allocate_output(::typeof(bipermutedimsop), op, src, perm_co, perm_do)
-    T = Base.promote_op(op, eltype(src))
+"""
+    bipermutedimsopscale(op, a, perm_codomain, perm_domain, α) -> dest
+
+Return `α * op.(permutedims(a, (perm_codomain..., perm_domain...)))` in new storage, as in
+[`bipermutedimsop`](@ref), with the element type promoted over `α`.
+"""
+function bipermutedimsopscale(op, a, perm_codomain, perm_domain, α::Number)
+    dest = allocate_output(bipermutedimsopscale, op, a, perm_codomain, perm_domain, α)
+    return bipermutedimsopadd!(dest, op, a, perm_codomain, perm_domain, α, false)
+end
+
+function allocate_output(::typeof(bipermutedimsopscale), op, src, perm_co, perm_do, α)
+    T = Base.promote_op(*, typeof(α), Base.promote_op(op, eltype(src)))
     axes_co = map(i -> op(axes(src, i)), perm_co)
     axes_do = map(i -> op(axes(src, i)), perm_do)
     # `similar_map` takes the domain axes un-dualized.
     return similar_map(src, T, axes_co, conj.(axes_do))
 end
-# Deprecated key, still overloaded downstream. `bipermutedimsop` still calls it so that those
-# overloads are reached.
-function allocate_output(::typeof(permutedimsop), args...)
-    return allocate_output(bipermutedimsop, args...)
+# Deprecated key, still overloaded downstream.
+function allocate_output(::typeof(permutedimsop), op, src, perm_co, perm_do)
+    return allocate_output(bipermutedimsopscale, op, src, perm_co, perm_do, true)
+end
+
+"""
+    bipermutedimsopadd(b, op, a, perm_codomain, perm_domain, α, β) -> dest
+
+Return `β * b + α * op.(permutedims(a, (perm_codomain..., perm_domain...)))` in new storage,
+the out-of-place counterpart of [`bipermutedimsopadd!`](@ref), with the element type promoted
+over all arguments.
+"""
+function bipermutedimsopadd(b, op, a, perm_codomain, perm_domain, α::Number, β::Number)
+    dest = allocate_output(bipermutedimsopadd, b, op, a, perm_codomain, perm_domain, α, β)
+    scaleadd!(dest, b, β, false)
+    return bipermutedimsopadd!(dest, op, a, perm_codomain, perm_domain, α, true)
+end
+
+function allocate_output(::typeof(bipermutedimsopadd), b, op, a, perm_co, perm_do, α, β)
+    T = Base.promote_op(
+        +,
+        Base.promote_op(*, typeof(β), eltype(b)),
+        Base.promote_op(*, typeof(α), Base.promote_op(op, eltype(a)))
+    )
+    return similar(b, T)
 end
 
 """

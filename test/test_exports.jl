@@ -21,6 +21,8 @@ using Test: @test, @testset
                 :addends, :allocate_output, :allocate_project, :arguments, :axes,
                 :bipartition, :bipartition_axes, :bipermutedims,
                 :bipermutedims!, :bipermutedimsadd!, :bipermutedimsop, :bipermutedimsop!,
+                :bipermutedimsopadd,
+                :bipermutedimsopscale,
                 :bipermutedimsopadd!, :cat_axis, :cat_similar,
                 :check_input, :concatenate, :concatenate!, :ConjBroadcasted,
                 :contractadd!, :ContractAlgorithm, :contractopadd!, :contractperm,
