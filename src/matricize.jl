@@ -83,7 +83,7 @@ function bipermutedimsop(op, a, perm_codomain, perm_domain)
 end
 
 """
-    bipermutedimsopscale(op, a, perm_codomain, perm_domain, α)
+    bipermutedimsopscale(op, a, perm_codomain, perm_domain, α) -> dest
 
 Return `α * op.(permutedims(a, (perm_codomain..., perm_domain...)))` in new storage, as in
 [`bipermutedimsop`](@ref), with the element type promoted over `α`.
@@ -100,8 +100,7 @@ function allocate_output(::typeof(bipermutedimsopscale), op, src, perm_co, perm_
     # `similar_map` takes the domain axes un-dualized.
     return similar_map(src, T, axes_co, conj.(axes_do))
 end
-# Deprecated key, still overloaded downstream. `bipermutedimsop` still calls it so that those
-# overloads are reached.
+# Deprecated key, still overloaded downstream.
 function allocate_output(::typeof(permutedimsop), op, src, perm_co, perm_do)
     return allocate_output(bipermutedimsopscale, op, src, perm_co, perm_do, true)
 end
