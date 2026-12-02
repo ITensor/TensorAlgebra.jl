@@ -150,6 +150,7 @@ function allocate_output(
     T = Base.promote_op(*, typeof(α), Base.promote_op(matprod, eltype(a1), eltype(a2)))
     return zero!(similar_map(a1, T, axes_codomain_dest, axes_domain_dest))
 end
+# Deprecated keys, forwarding toward `contractpermopscalealign`. Remove in the next breaking release.
 function allocate_output(
         ::typeof(contractpermopalign),
         perm_dest_codomain, perm_dest_domain,
