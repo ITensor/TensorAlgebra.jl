@@ -44,13 +44,6 @@ Mooncake.tangent_type(::Type{<:ContractAlgorithm}) = Mooncake.NoTangent
     typeof(check_input), typeof(contract!), Any, Any, Any, Any, Any, Any, Any, Any, Any,
 }
 @zero_derivative DefaultCtx Tuple{
-    typeof(check_input), typeof(contractpermalign), Any, Any, Any, Any, Any, Any, Any, Any,
-}
-@zero_derivative DefaultCtx Tuple{
-    typeof(check_input), typeof(contractpermopalign), Any, Any, Any, Any, Any, Any, Any,
-    Any, Any, Any,
-}
-@zero_derivative DefaultCtx Tuple{
     typeof(check_input), typeof(contractpermopadd!), Any, Any, Any, Any, Any, Any, Any, Any,
     Any, Any, Any, Any, Any,
 }

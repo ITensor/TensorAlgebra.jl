@@ -7,10 +7,11 @@ function check_biperm(a, perm_codomain, perm_domain)
 end
 
 function check_input(
-        ::typeof(contractpermopalign),
-        perm_dest_codomain, perm_dest_domain,
+        ::typeof(contractpermopadd!),
+        a_dest, perm_dest_codomain, perm_dest_domain,
         op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain
+        op2, a2, perm2_codomain, perm2_domain,
+        α::Number, β::Number
     )
     check_biperm(a1, perm1_codomain, perm1_domain)
     check_biperm(a2, perm2_codomain, perm2_domain)
@@ -33,35 +34,6 @@ function check_input(
             )
         )
     end
-    return nothing
-end
-function check_input(
-        ::typeof(contractpermalign),
-        perm_dest_codomain, perm_dest_domain,
-        a1, perm1_codomain, perm1_domain,
-        a2, perm2_codomain, perm2_domain
-    )
-    return check_input(
-        contractpermopalign,
-        perm_dest_codomain, perm_dest_domain,
-        identity, a1, perm1_codomain, perm1_domain,
-        identity, a2, perm2_codomain, perm2_domain
-    )
-end
-
-function check_input(
-        ::typeof(contractpermopadd!),
-        a_dest, perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain,
-        α::Number, β::Number
-    )
-    check_input(
-        contractpermopalign,
-        perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain
-    )
     axes_codomain, axes_domain = output_axes(
         contractpermopalign,
         perm_dest_codomain, perm_dest_domain,
@@ -87,13 +59,23 @@ function check_input(
         a1, perm1_codomain, perm1_domain,
         a2, perm2_codomain, perm2_domain
     )
-    n1, n2 = length(perm1_codomain), length(perm2_domain)
-    return check_input(
-        contractpermalign,
-        ntuple(identity, n1), ntuple(i -> n1 + i, n2),
-        a1, perm1_codomain, perm1_domain,
-        a2, perm2_codomain, perm2_domain
+    check_biperm(a1, perm1_codomain, perm1_domain)
+    check_biperm(a2, perm2_codomain, perm2_domain)
+    length(perm1_domain) == length(perm2_codomain) || throw(
+        ArgumentError(
+            "Number of contracted axes do not match: `a1` has $(length(perm1_domain)), `a2` has $(length(perm2_codomain))"
+        )
     )
+    for (i, j) in zip(perm1_domain, perm2_codomain)
+        ax1 = axes(a1, i)
+        ax2 = axes(a2, j)
+        dual(ax1) == ax2 || throw(
+            ArgumentError(
+                "Contracted axes do not match: `axes(a1, $i) = $ax1` and `axes(a2, $j) = $ax2`"
+            )
+        )
+    end
+    return nothing
 end
 function check_input(
         ::typeof(contract!),
@@ -154,12 +136,6 @@ end
 # i.e. `ContractAdd`?
 function allocate_output(
         ::typeof(contractpermopalign),
-        perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain
-    )
-    check_input(
-        contractpermopalign,
         perm_dest_codomain, perm_dest_domain,
         op1, a1, perm1_codomain, perm1_domain,
         op2, a2, perm2_codomain, perm2_domain

@@ -67,12 +67,6 @@ function allocate_output(
         a1::Diagonal, perm1_codomain, perm1_domain,
         a2::Diagonal, perm2_codomain, perm2_domain
     )
-    check_input(
-        contractpermalign,
-        perm_dest_codomain, perm_dest_domain,
-        a1, perm1_codomain, perm1_domain,
-        a2, perm2_codomain, perm2_domain
-    )
     axes_codomain_dest, _ = output_axes(
         contractpermalign,
         perm_dest_codomain, perm_dest_domain,

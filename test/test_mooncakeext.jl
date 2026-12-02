@@ -60,15 +60,6 @@ using Test: @test, @testset
             mode, is_primitive
         )
         Mooncake.TestUtils.test_rule(
-            rng, check_input, contractpermalign, biperm_dest.t1, biperm_dest.t2,
-            a1, biperm1.t1, biperm1.t2, a2, biperm2.t1, biperm2.t2; mode, is_primitive
-        )
-        Mooncake.TestUtils.test_rule(
-            rng, check_input, contractpermopalign, biperm_dest.t1, biperm_dest.t2,
-            conj, a1, biperm1.t1, biperm1.t2, identity, a2, biperm2.t1, biperm2.t2;
-            mode, is_primitive
-        )
-        Mooncake.TestUtils.test_rule(
             rng, check_input, contractpermopadd!, dest, biperm_dest.t1, biperm_dest.t2,
             conj, a1, biperm1.t1, biperm1.t2, identity, a2, biperm2.t1, biperm2.t2,
             true, false; mode, is_primitive
