@@ -124,14 +124,21 @@ end
 
 """
     permutedimsopadd!(dest, op, src, perm, α, β) -> dest
+    permutedimsopadd!(dest, op, src, perm_codomain, perm_domain, α, β) -> dest
 
-`dest = β * dest + α * permutedims(op.(src), perm)`, where `op` is `identity` or `conj`. Same
-as [`bipermutedimsopadd!`](@ref) with an empty `perm_domain`.
+`dest = β * dest + α * permutedims(op.(src), perm)`, where `op` is `identity` or `conj`. The
+permutation is either flat or split into `perm_codomain` and `perm_domain`, as in
+[`bipermutedimsopadd!`](@ref).
 """
 function permutedimsopadd!(
         dest, op, src, perm, α::Number, β::Number
     )
     return bipermutedimsopadd!(dest, op, src, perm, (), α, β)
+end
+function permutedimsopadd!(
+        dest, op, src, perm_codomain, perm_domain, α::Number, β::Number
+    )
+    return bipermutedimsopadd!(dest, op, src, perm_codomain, perm_domain, α, β)
 end
 
 # ---------------------------------------------------------------------------- #
@@ -140,13 +147,34 @@ end
 
 """
     permutedimsadd!(dest, src, perm, α, β)
+    permutedimsadd!(dest, src, perm_codomain, perm_domain, α, β)
 
-`dest = β * dest + α * permutedims(src, perm)`.
+`dest = β * dest + α * permutedims(src, perm)`, with the permutation either flat or split into
+`perm_codomain` and `perm_domain`.
 """
 function permutedimsadd!(
         dest, src, perm, α::Number, β::Number
     )
     return permutedimsopadd!(dest, identity, src, perm, α, β)
+end
+function permutedimsadd!(
+        dest, src, perm_codomain, perm_domain, α::Number, β::Number
+    )
+    return permutedimsopadd!(dest, identity, src, perm_codomain, perm_domain, α, β)
+end
+
+"""
+    permutedimsop!(dest, op, src, perm)
+    permutedimsop!(dest, op, src, perm_codomain, perm_domain)
+
+Overwrite `dest` with `permutedims(op.(src), perm)`, where `op` is `identity` or `conj`, with
+the permutation either flat or split into `perm_codomain` and `perm_domain`.
+"""
+function permutedimsop!(dest, op, src, perm)
+    return bipermutedimsopadd!(dest, op, src, perm, (), true, false)
+end
+function permutedimsop!(dest, op, src, perm_codomain, perm_domain)
+    return bipermutedimsopadd!(dest, op, src, perm_codomain, perm_domain, true, false)
 end
 
 """

@@ -20,12 +20,14 @@ trivialrange(r::AbstractUnitRange, n::Integer) = trivialrange(typeof(r), n)
 trivialrange(::Type{<:AbstractUnitRange}, n::Integer) = Base.OneTo(n)
 
 """
+    permutedimsop(op, src, perm) -> dest
     permutedimsop(op, src, perm_codomain, perm_domain) -> dest
 
-Return `op.(permutedims(src, (perm_codomain..., perm_domain...)))` in new storage, with the
-dimensions `perm_codomain` in the codomain and `perm_domain` in the domain. `op` is `identity`
-or `conj`.
+Return `op.(permutedims(src, perm))` in new storage, where `op` is `identity` or `conj`. A flat
+`perm` gives an all-codomain result, and with `perm_codomain` and `perm_domain` the dimensions
+`perm_codomain` are in the codomain and `perm_domain` in the domain.
 """
+permutedimsop(op, src, perm) = permutedimsop(op, src, perm, ())
 function permutedimsop(op, src, perm_codomain, perm_domain)
     # `bipermutedimsopadd!` checks against the destination built from the same permutation, so
     # it cannot catch an invalid one.
@@ -66,6 +68,35 @@ In-place counterpart of [`bipermutedims`](@ref): write the permuted `a` into `de
 """
 function bipermutedims!(a_dest, a_src, perm1, perm2)
     return bipermutedimsopadd!(a_dest, identity, a_src, perm1, perm2, true, false)
+end
+
+"""
+    bipermutedimsadd!(dest, src, perm_codomain, perm_domain, α, β) -> dest
+
+`dest = β * dest + α * permutedims(src, (perm_codomain..., perm_domain...))`.
+"""
+function bipermutedimsadd!(dest, src, perm_codomain, perm_domain, α::Number, β::Number)
+    return bipermutedimsopadd!(dest, identity, src, perm_codomain, perm_domain, α, β)
+end
+
+"""
+    bipermutedimsop(op, a, perm_codomain, perm_domain)
+
+Return `op.(permutedims(a, (perm_codomain..., perm_domain...)))` in new storage, where `op` is
+`identity` or `conj`, with the dimensions `perm_codomain` in the codomain and `perm_domain` in
+the domain.
+"""
+function bipermutedimsop(op, a, perm_codomain, perm_domain)
+    return permutedimsop(op, a, perm_codomain, perm_domain)
+end
+
+"""
+    bipermutedimsop!(dest, op, a, perm_codomain, perm_domain)
+
+In-place counterpart of [`bipermutedimsop`](@ref): write `op.(a)` permuted into `dest`.
+"""
+function bipermutedimsop!(dest, op, a, perm_codomain, perm_domain)
+    return bipermutedimsopadd!(dest, op, a, perm_codomain, perm_domain, true, false)
 end
 function bipermutedims(a, biperm::BiTuple)
     return bipermutedims(a, biperm.t1, biperm.t2)
