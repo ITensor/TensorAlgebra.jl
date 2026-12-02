@@ -13,6 +13,10 @@ function check_input(
         op2, a2, perm2_codomain, perm2_domain,
         α::Number, β::Number
     )
+    for op in (op1, op2)
+        op === identity || op === conj ||
+            throw(ArgumentError("`op` must be `identity` or `conj`, got `$op`"))
+    end
     check_biperm(a1, perm1_codomain, perm1_domain)
     check_biperm(a2, perm2_codomain, perm2_domain)
     length(perm_dest_codomain) + length(perm_dest_domain) ==
@@ -43,17 +47,13 @@ function check_input(
     axes(a_dest) == (axes_codomain..., conj.(axes_domain)...) || throw(
         DimensionMismatch("destination axes do not match the axes of the contraction")
     )
-    if eltype(a_dest) <: Real
-        α isa Real && β isa Real && eltype(a1) <: Real && eltype(a2) <: Real || throw(
-            ArgumentError("a real destination cannot hold a complex contraction")
-        )
-    end
     return nothing
 end
 
 # Deprecated keys, still called downstream. `contract` takes the arguments of `contractperm` and
 # `contract!` those of `contractperm!`, which do not have checks of their own. The `contract!`
-# check validates the destination permutation only, since downstream callers pass its inverse.
+# check does not compare the destination's axes, only that its permutation is valid, since
+# downstream callers pass its inverse.
 function check_input(
         ::typeof(contract),
         a1, perm1_codomain, perm1_domain,

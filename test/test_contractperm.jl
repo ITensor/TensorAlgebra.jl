@@ -93,17 +93,10 @@ using Test: @test, @test_throws, @testset
             zeros(elt, 5, 3, 2), (1, 2), (3,), identity, a1, p1..., identity, a2, p2...,
             true, false
         )
-        if elt <: Complex
-            @test_throws ArgumentError contractpermopadd!(
-                zeros(real(elt), 2, 3, 5), (1, 2), (3,), identity, a1, p1..., identity, a2,
-                p2..., true, false
-            )
-        else
-            @test_throws ArgumentError contractpermopadd!(
-                zeros(elt, 2, 3, 5), (1, 2), (3,), identity, a1, p1..., identity, a2, p2...,
-                im, false
-            )
-        end
+        @test_throws ArgumentError contractpermopadd!(
+            zeros(elt, 2, 3, 5), (1, 2), (3,), abs, a1, p1..., identity, a2, p2...,
+            true, false
+        )
     end
 
     @testset "deprecated check and allocation keys forward" begin
