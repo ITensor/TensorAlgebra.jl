@@ -89,10 +89,10 @@ function check_input(
     )
     n1, n2 = length(perm1_codomain), length(perm2_domain)
     return check_input(
-        contractpermopalign,
+        contractpermalign,
         ntuple(identity, n1), ntuple(i -> n1 + i, n2),
-        identity, a1, perm1_codomain, perm1_domain,
-        identity, a2, perm2_codomain, perm2_domain
+        a1, perm1_codomain, perm1_domain,
+        a2, perm2_codomain, perm2_domain
     )
 end
 function check_input(

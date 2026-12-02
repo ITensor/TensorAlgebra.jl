@@ -161,7 +161,9 @@ function contractpermopalign(
         true, false; kwargs...
     )
 end
-# Without an `op`, take the `contractpermalign` path that array types already overload.
+# Transition method: without an `op`, take the `contractpermalign` path, since registered
+# downstream releases overload it and the `allocate_output(contract, ...)` it calls. Remove once
+# they overload `contractpermopalign` instead.
 function contractpermopalign(
         perm_dest_codomain, perm_dest_domain,
         ::typeof(identity), a1, perm1_codomain, perm1_domain,
