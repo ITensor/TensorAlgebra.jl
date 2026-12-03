@@ -36,12 +36,13 @@ end
     @test dot(c, conjed(b)) ≈ dot(conj(a), conj(b))
     d = Diagonal(randn(ComplexF64, 3))
     m = randn(ComplexF64, 3, 3)
-    @test_throws ArgumentError dot(conjed(m), d)
-    @test_throws ArgumentError dot(d, conjed(m))
-    # Elementwise methods are only defined for a dense parent.
-    @test_throws ArgumentError dot(conjed(d), m)
-    @test_throws ArgumentError conjed(d) == conj(d)
-    @test_throws ArgumentError sum(conjed(d))
+    @test dot(conjed(m), d) ≈ dot(conj(m), d)
+    @test dot(d, conjed(m)) ≈ dot(d, conj(m))
+    # A non-dense parent goes through the materialized conjugate.
+    @test dot(conjed(d), m) ≈ dot(conj(d), m)
+    @test conjed(d) == conj(d)
+    @test sum(conjed(d)) ≈ sum(conj(d))
+    # Writing elementwise is only defined for a dense parent.
     @test_throws ArgumentError fill!(conjed(copy(d)), 1)
     @test Array(c) == conj(a)
     @test sum(c) ≈ sum(conj(a))

@@ -19,9 +19,10 @@ Lazy conjugate of `a`, returning a [`ConjArray`](@ref). `conjed(conjed(a))` retu
 conjed(a) = ConjArray(a)
 conjed(a::ConjArray) = parent(a)
 
-# Methods that assume `conj` acts elementwise on the stored data (`fill!`, `==`, `mapreduce`, `dot`
-# with one lazy operand) are defined only for a dense parent. For a graded array, conjugation also
-# dualizes the axes and can carry fermion signs.
+# Methods that assume `conj` acts elementwise on the stored data (`fill!`, and the non-allocating
+# `==`, `mapreduce` and `dot` with one lazy operand) are defined only for a dense parent. For a
+# graded array, conjugation also dualizes the axes and can carry fermion signs, so the generic
+# methods materialize the conjugate instead.
 const ConjDenseArray{T, N} = ConjArray{T, N, <:DenseArray{T, N}}
 
 Base.parent(a::ConjArray) = a.parent
@@ -80,6 +81,8 @@ function Base.fill!(a::ConjDenseArray, value)
 end
 
 Base.:(==)(a::ConjArray, b::ConjArray) = parent(a) == parent(b)
+Base.:(==)(a::ConjArray, b::AbstractArray) = copy(a) == b
+Base.:(==)(a::AbstractArray, b::ConjArray) = a == copy(b)
 function Base.:(==)(a::ConjDenseArray, b::DenseArray)
     axes(a) == axes(b) || return false
     return mapreduce((x, y) -> conj(x) == y, &, parent(a), b; init = true)
@@ -90,8 +93,11 @@ Base.iszero(a::ConjArray) = iszero(parent(a))
 function LinearAlgebra.dot(a::ConjArray, b::ConjArray)
     return conj(LinearAlgebra.dot(parent(a), parent(b)))
 end
+LinearAlgebra.dot(a::ConjArray, b::AbstractArray) = LinearAlgebra.dot(copy(a), b)
+LinearAlgebra.dot(a::AbstractArray, b::ConjArray) = LinearAlgebra.dot(a, copy(b))
 LinearAlgebra.dot(a::ConjDenseArray, b::DenseArray) = transpose(vec(parent(a))) * vec(b)
 LinearAlgebra.dot(a::DenseArray, b::ConjDenseArray) = conj(LinearAlgebra.dot(b, a))
+Base.mapreduce(f, op, a::ConjArray; kwargs...) = mapreduce(f, op, copy(a); kwargs...)
 function Base.mapreduce(f, op, a::ConjDenseArray; kwargs...)
     return mapreduce(f ∘ conj, op, parent(a); kwargs...)
 end
