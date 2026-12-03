@@ -27,7 +27,7 @@ true
 See also [`contractalign`](@ref) to name the output dimensions and get back just the array.
 """
 function contract(a1, labels1, a2, labels2; kwargs...)
-    return contractop(identity, a1, labels1, identity, a2, labels2; kwargs...)
+    return contractconj(false, a1, labels1, false, a2, labels2; kwargs...)
 end
 
 """
@@ -47,12 +47,12 @@ true
 ```
 """
 function contractalign(labels_dest, a1, labels1, a2, labels2; kwargs...)
-    return contractopalign(
+    return contractconjalign(
         labels_dest,
-        identity,
+        false,
         a1,
         labels1,
-        identity,
+        false,
         a2,
         labels2;
         kwargs...
@@ -74,9 +74,9 @@ function contractperm(
         a2, perm2_codomain, perm2_domain;
         kwargs...
     )
-    return contractpermop(
-        identity, a1, perm1_codomain, perm1_domain,
-        identity, a2, perm2_codomain, perm2_domain;
+    return contractpermconj(
+        false, a1, perm1_codomain, perm1_domain,
+        false, a2, perm2_codomain, perm2_domain;
         kwargs...
     )
 end
@@ -365,8 +365,8 @@ function contractadd!(
         α::Number, β::Number;
         kwargs...
     )
-    return contractopadd!(
-        a_dest, labels_dest, identity, a1, labels1, identity, a2, labels2, α, β; kwargs...
+    return contractconjadd!(
+        a_dest, labels_dest, false, a1, labels1, false, a2, labels2, α, β; kwargs...
     )
 end
 
@@ -388,10 +388,10 @@ function contractpermadd!(
         α::Number, β::Number;
         kwargs...
     )
-    return contractpermopadd!(
+    return contractpermconjadd!(
         a_dest, perm_dest_codomain, perm_dest_domain,
-        identity, a1, perm1_codomain, perm1_domain,
-        identity, a2, perm2_codomain, perm2_domain,
+        false, a1, perm1_codomain, perm1_domain,
+        false, a2, perm2_codomain, perm2_domain,
         α, β; kwargs...
     )
 end

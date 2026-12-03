@@ -60,13 +60,11 @@ function TO.tensorcontract!(
         backend::TA.ContractAlgorithm,
         allocator
     )
-    op1 = conj1 ? conj : identity
-    op2 = conj2 ? conj : identity
-    return TA.contractpermopadd!(
+    return TA.contractpermconjadd!(
         backend,
         a_dest, permblocks_dest...,
-        op1, a1, permblocks1...,
-        op2, a2, permblocks2...,
+        conj1, a1, permblocks1...,
+        conj2, a2, permblocks2...,
         α, β
     )
 end

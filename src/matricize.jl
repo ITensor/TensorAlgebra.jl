@@ -46,7 +46,7 @@ Return `permutedims(a, (perm_codomain..., perm_domain...))` in new storage, with
 dimensions `perm_codomain` in the codomain and `perm_domain` in the domain.
 """
 function bipermutedims(a, perm1, perm2)
-    return bipermutedimsop(identity, a, perm1, perm2)
+    return bipermutedimsconj(false, a, perm1, perm2)
 end
 
 """
@@ -55,7 +55,7 @@ end
 In-place counterpart of [`bipermutedims`](@ref): write the permuted `a` into `dest`.
 """
 function bipermutedims!(a_dest, a_src, perm1, perm2)
-    return bipermutedimsopadd!(a_dest, identity, a_src, perm1, perm2, true, false)
+    return bipermutedimsconjadd!(a_dest, false, a_src, perm1, perm2, true, false)
 end
 
 """
@@ -64,7 +64,7 @@ end
 `dest = β * dest + α * permutedims(src, (perm_codomain..., perm_domain...))`.
 """
 function bipermutedimsadd!(dest, src, perm_codomain, perm_domain, α::Number, β::Number)
-    return bipermutedimsopadd!(dest, identity, src, perm_codomain, perm_domain, α, β)
+    return bipermutedimsconjadd!(dest, false, src, perm_codomain, perm_domain, α, β)
 end
 
 """
@@ -178,7 +178,7 @@ end
 [`matricizeop`](@ref) with `op = identity`.
 """
 function matricize(a, perm_codomain, perm_domain)
-    return matricizeop(identity, a, perm_codomain, perm_domain)
+    return matricizeconj(false, a, perm_codomain, perm_domain)
 end
 
 function matricize(a, ndims_codomain::Val)
@@ -268,9 +268,9 @@ function unmatricizeadd!(
     axes_codomain, axes_domain = bipartition_axes(axes(a_dest), biperm_src)
     a_perm = unmatricize(m, axes_codomain, axes_domain)
     biperm_dest = BiTuple(Tuple(invperm(biperm_src)), Val(length_codomain(biperm_src)))
-    return bipermutedimsopadd!(
+    return bipermutedimsconjadd!(
         a_dest,
-        identity,
+        false,
         a_perm,
         biperm_dest.t1,
         biperm_dest.t2,

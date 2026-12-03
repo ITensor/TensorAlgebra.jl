@@ -79,26 +79,26 @@ function bipermutedimsopadd!(
 
     src′ = permuteddims(src, perm)
     if SV.isstrided(dest) && SV.isstrided(src′)
-        _opadd!(SV.StridedView(dest), op, SV.StridedView(src′), α, β)
+        _conjadd!(SV.StridedView(dest), op === conj, SV.StridedView(src′), α, β)
     else
-        _opadd!(dest, op, src′, α, β)
+        _conjadd!(dest, op === conj, src′, α, β)
     end
     return dest
 end
 
-function _opadd!(dest::AbstractArray, op, src::AbstractArray, α, β)
-    if op === identity
-        if iszero(β)
-            dest .= α .* src
-        else
-            dest .= β .* dest .+ α .* src
-        end
+# `x -> α * conj(x)` or `x -> α * x`, chosen at run time so one compiled kernel serves both.
+struct ConjScale{T}
+    isconj::Bool
+    α::T
+end
+(f::ConjScale)(x) = f.α * (f.isconj ? conj(x) : x)
+
+function _conjadd!(dest::AbstractArray, isconj::Bool, src::AbstractArray, α, β)
+    f = ConjScale(isconj, α)
+    if iszero(β)
+        dest .= f.(src)
     else
-        if iszero(β)
-            dest .= α .* op.(src)
-        else
-            dest .= β .* dest .+ α .* op.(src)
-        end
+        dest .= β .* dest .+ f.(src)
     end
     return dest
 end
@@ -156,12 +156,12 @@ end
 function permutedimsadd!(
         dest, src, perm, α::Number, β::Number
     )
-    return permutedimsopadd!(dest, identity, src, perm, α, β)
+    return permutedimsconjadd!(dest, false, src, perm, α, β)
 end
 function permutedimsadd!(
         dest, src, perm_codomain, perm_domain, α::Number, β::Number
     )
-    return permutedimsopadd!(dest, identity, src, perm_codomain, perm_domain, α, β)
+    return permutedimsconjadd!(dest, false, src, perm_codomain, perm_domain, α, β)
 end
 
 """
@@ -184,7 +184,7 @@ end
 `dest = β * dest + α * src`.
 """
 function scaleadd!(dest, src, α::Number, β::Number)
-    return permutedimsopadd!(dest, identity, src, ntuple(identity, ndims(src)), α, β)
+    return permutedimsconjadd!(dest, false, src, ntuple(identity, ndims(src)), α, β)
 end
 
 """
@@ -206,10 +206,10 @@ In-place counterpart of [`TensorAlgebra.permutedims`](@ref): write the permuted 
 `dest`. The permutation is either flat or split into `perm_codomain` and `perm_domain`.
 """
 function permutedims!(dest, a, perm)
-    return bipermutedimsopadd!(dest, identity, a, perm, (), true, false)
+    return bipermutedimsconjadd!(dest, false, a, perm, (), true, false)
 end
 function permutedims!(dest, a, perm_codomain, perm_domain)
-    return bipermutedimsopadd!(dest, identity, a, perm_codomain, perm_domain, true, false)
+    return bipermutedimsconjadd!(dest, false, a, perm_codomain, perm_domain, true, false)
 end
 
 """
