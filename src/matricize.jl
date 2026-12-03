@@ -89,6 +89,15 @@ Return `α * op.(permutedims(a, (perm_codomain..., perm_domain...)))` in new sto
 """
 function bipermutedimsopscale(op, a, perm_codomain, perm_domain, α::Number)
     dest = allocate_output(bipermutedimsopscale, op, a, perm_codomain, perm_domain, α)
+    return bipermutedimsopscale!(dest, op, a, perm_codomain, perm_domain, α)
+end
+
+"""
+    bipermutedimsopscale!(dest, op, a, perm_codomain, perm_domain, α) -> dest
+
+In-place counterpart of [`bipermutedimsopscale`](@ref): write `α * op.(a)` permuted into `dest`.
+"""
+function bipermutedimsopscale!(dest, op, a, perm_codomain, perm_domain, α::Number)
     return bipermutedimsopadd!(dest, op, a, perm_codomain, perm_domain, α, false)
 end
 
