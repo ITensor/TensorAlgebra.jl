@@ -366,7 +366,7 @@ using Test: @test, @test_throws, @testset
             # Regrouping a `TensorMap` is a permuted-add, so the matricization is the tensor
             # `permutedimsop` builds, spaces included. Under `conj` that dualizes every space.
             ref = TensorAlgebra.permutedimsop(op, t, pc, pd)
-            if TensorAlgebra.is_output_view(TensorAlgebra.matricizeop, op, t, pc, pd)
+            if TensorAlgebra.isoutputview(TensorAlgebra.matricizeop, op, t, pc, pd)
                 @test op === identity # only the identity op can hand back `t` itself
                 @test TensorAlgebra.matricizeopview(op, t, pc, pd) === t
             end
@@ -377,10 +377,10 @@ using Test: @test, @test_throws, @testset
             @test m_copy ≈ ref
         end
         # Only the split TensorKit already stores is a view. A regrouped one has to be built.
-        @test TensorAlgebra.is_output_view(
+        @test TensorAlgebra.isoutputview(
             TensorAlgebra.matricizeop, identity, t, (1, 2), (3,)
         )
-        @test !TensorAlgebra.is_output_view(
+        @test !TensorAlgebra.isoutputview(
             TensorAlgebra.matricizeop, identity, t, (1, 3), (2,)
         )
 

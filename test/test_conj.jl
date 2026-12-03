@@ -38,8 +38,8 @@ using Test: @test, @testset
         @test TA.matricizeconj(isconj, a, Val(2)) ≈ TA.matricizeop(op, a, Val(2))
         @test TA.matricizeconjcopy(isconj, a, pc, pd) ≈ m
         @test TA.matricizeconj!(similar(m), isconj, a, pc, pd) ≈ m
-        @test TA.is_output_view(TA.matricizeconj, isconj, a, (1, 2), (3,)) ==
-            TA.is_output_view(TA.matricizeop, op, a, (1, 2), (3,))
+        @test TA.isoutputview(TA.matricizeconj, isconj, a, (1, 2), (3,)) ==
+            TA.isoutputview(TA.matricizeop, op, a, (1, 2), (3,))
         if !isconj
             @test TA.matricizeconjview(isconj, a, (1, 2), (3,)) ==
                 TA.matricizeopview(op, a, (1, 2), (3,))

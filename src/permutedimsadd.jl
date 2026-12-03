@@ -1,8 +1,21 @@
 using Strided: Strided
 using StridedViews: StridedViews as SV
 
-# `op` is `identity` or `conj`, and `isconj` the corresponding `Bool`.
+"""
+    conjop(isconj::Bool)
+
+The `op` matching `isconj`: `conj` if `isconj` is `true`, otherwise `identity`. The inverse of
+[`isopconj`](@ref).
+"""
 conjop(isconj::Bool) = isconj ? conj : identity
+
+"""
+    isopconj(op) -> Bool
+
+Whether `op` is `conj`, for converting an `op` argument to the `isconj` flag taken by the `conj`
+forms such as `bipermutedimsconjadd!`. Throws an `ArgumentError` unless `op` is
+`identity` or `conj`. The inverse of [`conjop`](@ref).
+"""
 function isopconj(op)
     op === conj && return true
     op === identity && return false
