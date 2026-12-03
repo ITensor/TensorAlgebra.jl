@@ -97,6 +97,14 @@ function LinearAlgebra.dot(a::ConjArray, b::ConjArray)
 end
 LinearAlgebra.dot(a::ConjArray, b::AbstractArray) = LinearAlgebra.dot(copy(a), b)
 LinearAlgebra.dot(a::AbstractArray, b::ConjArray) = LinearAlgebra.dot(a, copy(b))
+# Resolve ambiguities with LinearAlgebra's `Diagonal` methods (Julia 1.10), which would index the
+# lazy operand elementwise anyway.
+function LinearAlgebra.dot(a::ConjArray{<:Any, 2}, b::LinearAlgebra.Diagonal)
+    return LinearAlgebra.dot(copy(a), b)
+end
+function LinearAlgebra.dot(a::LinearAlgebra.Diagonal, b::ConjArray{<:Any, 2})
+    return LinearAlgebra.dot(a, copy(b))
+end
 LinearAlgebra.dot(a::ConjDenseArray, b::DenseArray) = transpose(vec(parent(a))) * vec(b)
 LinearAlgebra.dot(a::DenseArray, b::ConjDenseArray) = conj(LinearAlgebra.dot(b, a))
 # Assumes `conj` acts elementwise on the stored data. An array type whose `conj` carries signs
