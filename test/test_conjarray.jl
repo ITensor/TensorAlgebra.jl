@@ -8,6 +8,7 @@ using Test: @test, @test_throws, @testset
     c = conjed(a)
     @test c isa ConjArray
     @test parent(c) === a
+    @test TA.parenttype(c) === TA.parenttype(typeof(c)) === Matrix{ComplexF64}
     @test conjed(c) === a
     @test eltype(c) === eltype(a)
     @test size(c) == size(a)

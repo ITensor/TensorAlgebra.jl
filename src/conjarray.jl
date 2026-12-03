@@ -27,6 +27,15 @@ const ConjDenseArray{T, N} = ConjArray{T, N, <:DenseArray{T, N}}
 
 Base.parent(a::ConjArray) = a.parent
 
+"""
+    parenttype(a)
+    parenttype(::Type)
+
+The type of `parent(a)`, inferred from the type of `a` alone.
+"""
+parenttype(a) = parenttype(typeof(a))
+parenttype(A::Type) = Base.promote_op(parent, A)
+
 Base.axes(a::ConjArray) = map(conj, axes(parent(a)))
 Base.size(a::ConjArray) = size(parent(a))
 

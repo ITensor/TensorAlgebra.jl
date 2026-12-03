@@ -56,7 +56,7 @@ using Test: @test, @testset
                 :lq_full, :matricize, :MatricizeContract, :matricizeop,
                 :matricizeop!, :matricizeopcopy, :matricizeopview, :MATRIX_FUNCTIONS,
                 :ndims, :ndims_codomain, :ndims_domain, :one, :ones_map, :operation,
-                :output_axes,
+                :output_axes, :parenttype,
                 :PermutedDims, :permuteddims, :permutedims, :permutedims!,
                 :permutedimsadd!, :permutedimsop, :permutedimsop!, :permutedimsopadd!,
                 :project,
