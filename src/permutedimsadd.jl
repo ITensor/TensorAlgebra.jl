@@ -43,14 +43,8 @@ function bipermutedimsopadd! end
 """
     check_input(f, args...)
 
-Throw an error if `args` are not valid arguments to `f`. Methods of `f` call it to validate
-their arguments.
-
-Only the functions that do the work have a check, and it takes the function's full argument
-list. The in-place function, such as [`contractpermopadd!`](@ref), validates its inputs and its
-destination. The out-of-place function, such as [`contractpermopalign`](@ref), validates the
-inputs before [`allocate_output`](@ref) and [`output_axes`](@ref) use them, which share its key.
-Functions that forward to these have no check of their own.
+Throw an error if `args` are not valid arguments to `f`. Generally the innermost function, such
+as an in-place one like [`contractpermopadd!`](@ref), calls it.
 """
 function check_input end
 
@@ -60,6 +54,7 @@ function check_input(
     )
     op === identity || op === conj ||
         throw(ArgumentError("`op` must be `identity` or `conj`, got `$op`"))
+    check_biperm(src, perm_codomain, perm_domain)
     perm = (perm_codomain..., perm_domain...)
     ndims(dest) == length(perm) ||
         throw(DimensionMismatch("destination ndims does not match permutation length"))
@@ -130,14 +125,21 @@ end
 
 """
     permutedimsopadd!(dest, op, src, perm, α, β) -> dest
+    permutedimsopadd!(dest, op, src, perm_codomain, perm_domain, α, β) -> dest
 
-`dest = β * dest + α * permutedims(op.(src), perm)`, where `op` is `identity` or `conj`. Same
-as [`bipermutedimsopadd!`](@ref) with an empty `perm_domain`.
+`dest = β * dest + α * permutedims(op.(src), perm)`, where `op` is `identity` or `conj`. The
+permutation is either flat or split into `perm_codomain` and `perm_domain`, as in
+[`bipermutedimsopadd!`](@ref).
 """
 function permutedimsopadd!(
         dest, op, src, perm, α::Number, β::Number
     )
     return bipermutedimsopadd!(dest, op, src, perm, (), α, β)
+end
+function permutedimsopadd!(
+        dest, op, src, perm_codomain, perm_domain, α::Number, β::Number
+    )
+    return bipermutedimsopadd!(dest, op, src, perm_codomain, perm_domain, α, β)
 end
 
 # ---------------------------------------------------------------------------- #
@@ -146,13 +148,34 @@ end
 
 """
     permutedimsadd!(dest, src, perm, α, β)
+    permutedimsadd!(dest, src, perm_codomain, perm_domain, α, β)
 
-`dest = β * dest + α * permutedims(src, perm)`.
+`dest = β * dest + α * permutedims(src, perm)`, with the permutation either flat or split into
+`perm_codomain` and `perm_domain`.
 """
 function permutedimsadd!(
         dest, src, perm, α::Number, β::Number
     )
     return permutedimsopadd!(dest, identity, src, perm, α, β)
+end
+function permutedimsadd!(
+        dest, src, perm_codomain, perm_domain, α::Number, β::Number
+    )
+    return permutedimsopadd!(dest, identity, src, perm_codomain, perm_domain, α, β)
+end
+
+"""
+    permutedimsop!(dest, op, src, perm)
+    permutedimsop!(dest, op, src, perm_codomain, perm_domain)
+
+Overwrite `dest` with `permutedims(op.(src), perm)`, where `op` is `identity` or `conj`, with
+the permutation either flat or split into `perm_codomain` and `perm_domain`.
+"""
+function permutedimsop!(dest, op, src, perm)
+    return bipermutedimsopadd!(dest, op, src, perm, (), true, false)
+end
+function permutedimsop!(dest, op, src, perm_codomain, perm_domain)
+    return bipermutedimsopadd!(dest, op, src, perm_codomain, perm_domain, true, false)
 end
 
 """
@@ -198,13 +221,8 @@ split into `perm_codomain` and `perm_domain` also splits the result. A dense ope
 split and stores the result flat.
 """
 function permutedims(a, perm)
-    dest = similar_map(a, eltype(a), map(p -> axes(a, p), perm), ())
-    return permutedims!(dest, a, perm)
+    return bipermutedims(a, perm, ())
 end
 function permutedims(a, perm_codomain, perm_domain)
-    axes_codomain = map(p -> axes(a, p), perm_codomain)
-    # `similar_map` takes the domain axes un-dualized.
-    axes_domain = map(p -> conj(axes(a, p)), perm_domain)
-    dest = similar_map(a, eltype(a), axes_codomain, axes_domain)
-    return permutedims!(dest, a, perm_codomain, perm_domain)
+    return bipermutedims(a, perm_codomain, perm_domain)
 end

@@ -7,11 +7,16 @@ function check_biperm(a, perm_codomain, perm_domain)
 end
 
 function check_input(
-        ::typeof(contractpermopalign),
-        perm_dest_codomain, perm_dest_domain,
+        ::typeof(contractpermopadd!),
+        a_dest, perm_dest_codomain, perm_dest_domain,
         op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain
+        op2, a2, perm2_codomain, perm2_domain,
+        α::Number, β::Number
     )
+    for op in (op1, op2)
+        op === identity || op === conj ||
+            throw(ArgumentError("`op` must be `identity` or `conj`, got `$op`"))
+    end
     check_biperm(a1, perm1_codomain, perm1_domain)
     check_biperm(a2, perm2_codomain, perm2_domain)
     length(perm_dest_codomain) + length(perm_dest_domain) ==
@@ -33,35 +38,6 @@ function check_input(
             )
         )
     end
-    return nothing
-end
-function check_input(
-        ::typeof(contractpermalign),
-        perm_dest_codomain, perm_dest_domain,
-        a1, perm1_codomain, perm1_domain,
-        a2, perm2_codomain, perm2_domain
-    )
-    return check_input(
-        contractpermopalign,
-        perm_dest_codomain, perm_dest_domain,
-        identity, a1, perm1_codomain, perm1_domain,
-        identity, a2, perm2_codomain, perm2_domain
-    )
-end
-
-function check_input(
-        ::typeof(contractpermopadd!),
-        a_dest, perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain,
-        α::Number, β::Number
-    )
-    check_input(
-        contractpermopalign,
-        perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain
-    )
     axes_codomain, axes_domain = output_axes(
         contractpermopalign,
         perm_dest_codomain, perm_dest_domain,
@@ -71,29 +47,35 @@ function check_input(
     axes(a_dest) == (axes_codomain..., conj.(axes_domain)...) || throw(
         DimensionMismatch("destination axes do not match the axes of the contraction")
     )
-    if eltype(a_dest) <: Real
-        α isa Real && β isa Real && eltype(a1) <: Real && eltype(a2) <: Real || throw(
-            ArgumentError("a real destination cannot hold a complex contraction")
-        )
-    end
     return nothing
 end
 
 # Deprecated keys, still called downstream. `contract` takes the arguments of `contractperm` and
 # `contract!` those of `contractperm!`, which do not have checks of their own. The `contract!`
-# check validates the destination permutation only, since downstream callers pass its inverse.
+# check does not compare the destination's axes, only that its permutation is valid, since
+# downstream callers pass its inverse.
 function check_input(
         ::typeof(contract),
         a1, perm1_codomain, perm1_domain,
         a2, perm2_codomain, perm2_domain
     )
-    n1, n2 = length(perm1_codomain), length(perm2_domain)
-    return check_input(
-        contractpermopalign,
-        ntuple(identity, n1), ntuple(i -> n1 + i, n2),
-        identity, a1, perm1_codomain, perm1_domain,
-        identity, a2, perm2_codomain, perm2_domain
+    check_biperm(a1, perm1_codomain, perm1_domain)
+    check_biperm(a2, perm2_codomain, perm2_domain)
+    length(perm1_domain) == length(perm2_codomain) || throw(
+        ArgumentError(
+            "Number of contracted axes do not match: `a1` has $(length(perm1_domain)), `a2` has $(length(perm2_codomain))"
+        )
     )
+    for (i, j) in zip(perm1_domain, perm2_codomain)
+        ax1 = axes(a1, i)
+        ax2 = axes(a2, j)
+        dual(ax1) == ax2 || throw(
+            ArgumentError(
+                "Contracted axes do not match: `axes(a1, $i) = $ax1` and `axes(a2, $j) = $ax2`"
+            )
+        )
+    end
+    return nothing
 end
 function check_input(
         ::typeof(contract!),
@@ -136,6 +118,7 @@ function output_axes(
     # `similar_map` takes the domain axes un-dualized.
     return axes_codomain_dest, conj.(axes_domain_dest)
 end
+# Deprecated key, forwarding to `contractpermopalign`. Remove in the next breaking release.
 function output_axes(
         ::typeof(contractpermalign),
         perm_dest_codomain, perm_dest_domain,
@@ -153,16 +136,11 @@ end
 # TODO: Use `ArrayLayouts`-like `MulAdd` object,
 # i.e. `ContractAdd`?
 function allocate_output(
-        ::typeof(contractpermopalign),
+        ::typeof(contractpermopscalealign),
         perm_dest_codomain, perm_dest_domain,
         op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain
-    )
-    check_input(
-        contractpermopalign,
-        perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain
+        op2, a2, perm2_codomain, perm2_domain,
+        α
     )
     axes_codomain_dest, axes_domain_dest = output_axes(
         contractpermopalign,
@@ -170,8 +148,23 @@ function allocate_output(
         op1, a1, perm1_codomain, perm1_domain,
         op2, a2, perm2_codomain, perm2_domain
     )
-    T = Base.promote_op(matprod, eltype(a1), eltype(a2))
+    T = Base.promote_op(*, typeof(α), Base.promote_op(matprod, eltype(a1), eltype(a2)))
     return zero!(similar_map(a1, T, axes_codomain_dest, axes_domain_dest))
+end
+# Deprecated keys, forwarding toward `contractpermopscalealign`. Remove in the next breaking release.
+function allocate_output(
+        ::typeof(contractpermopalign),
+        perm_dest_codomain, perm_dest_domain,
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain
+    )
+    return allocate_output(
+        contractpermopscalealign,
+        perm_dest_codomain, perm_dest_domain,
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain,
+        true
+    )
 end
 function allocate_output(
         ::typeof(contractpermalign),

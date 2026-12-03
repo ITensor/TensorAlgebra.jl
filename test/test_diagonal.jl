@@ -146,6 +146,19 @@ using Test: @test, @test_throws, @testset
         @test c0[] ≈ sum(diag(d) .* diag(d2))
         # A destination bipermutation that groups both free legs on one side is a `{2,0}` map,
         # not representable as a `Diagonal`, so it densifies rather than erroring.
+        cc = TensorAlgebra.contractpermopalign(
+            (1,), (2,), conj, d, (1,), (2,), conj, d2, (1,), (2,)
+        )
+        @test cc isa Diagonal
+        @test cc ≈ conj(d) * conj(d2)
+        cs = TensorAlgebra.contractpermopscalealign(
+            (1,), (2,), identity, d, (1,), (2,), identity, d2, (1,), (2,), im
+        )
+        @test cs isa Diagonal{<:Complex}
+        @test cs ≈ im * d * d2
+        ps = TensorAlgebra.bipermutedimsopscale(identity, d, (2,), (1,), im)
+        @test ps isa Diagonal{<:Complex}
+        @test ps ≈ im * d
         cg = TensorAlgebra.contractpermalign((1, 2), (), d, (1,), (2,), d2, (1,), (2,))
         @test !(cg isa Diagonal)
         @test cg ≈ d * d2

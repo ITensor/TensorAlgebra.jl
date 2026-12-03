@@ -1,7 +1,8 @@
 using Adapt: adapt
 using JLArrays: JLArray
-using TensorAlgebra: TensorAlgebra, ConjBroadcasted, PermutedDims, add!,
-    bipermutedimsopadd!, permuteddims, permutedimsadd!, permutedimsopadd!, scaleadd!
+using TensorAlgebra: TensorAlgebra, ConjBroadcasted, PermutedDims, add!, bipermutedimsadd!,
+    bipermutedimsop, bipermutedimsop!, bipermutedimsopadd!, permuteddims, permutedimsadd!,
+    permutedimsop, permutedimsop!, permutedimsopadd!, scaleadd!
 using Test: @test, @testset
 
 # A non-`AbstractArray` operand, to check that `permuteddims` falls back to `PermutedDims`.
@@ -214,5 +215,53 @@ end
             permutedimsadd!(b″, a, perm, α, β)
             @test b′ ≈ b″
         end
+    end
+end
+
+@testset "permute variants (eltype=$elt)" for elt in (Float64, ComplexF64)
+    a = randn(elt, 2, 3, 4)
+    pc, pd = (3, 1), (2,)
+    perm = (pc..., pd...)
+    α, β = elt(2), elt(3)
+    for op in (identity, conj)
+        ref = op.(permutedims(a, perm))
+        @test permutedimsop(op, a, perm) ≈ ref
+        @test permutedimsop(op, a, pc, pd) ≈ ref
+        @test bipermutedimsop(op, a, pc, pd) ≈ ref
+        dest = TensorAlgebra.allocate_output(permutedimsop, op, a, pc, pd)
+        @test dest isa Array{elt, 3}
+        @test axes(dest) == axes(ref)
+        @test TensorAlgebra.bipermutedimsopscale(op, a, pc, pd, 2) ≈ 2 * ref
+        b = TensorAlgebra.bipermutedimsopscale(op, a, pc, pd, im)
+        @test eltype(b) === complex(elt)
+        @test b ≈ im * ref
+        b! = zero(b)
+        TensorAlgebra.bipermutedimsopscale!(b!, op, a, pc, pd, im)
+        @test b! ≈ b
+        c = randn(elt, size(ref))
+        s = TensorAlgebra.bipermutedimsopadd(c, op, a, pc, pd, 2, im)
+        @test eltype(s) === complex(elt)
+        @test s ≈ im * c + 2 * ref
+        for f! in (
+                dest -> permutedimsop!(dest, op, a, perm),
+                dest -> permutedimsop!(dest, op, a, pc, pd),
+                dest -> bipermutedimsop!(dest, op, a, pc, pd),
+            )
+            dest = zeros(elt, size(ref))
+            @test f!(dest) === dest
+            @test dest ≈ ref
+        end
+        dest = randn(elt, size(ref))
+        expected = α * ref + β * dest
+        @test permutedimsopadd!(dest, op, a, pc, pd, α, β) ≈ expected
+    end
+    ref = permutedims(a, perm)
+    for f! in (
+            dest -> permutedimsadd!(dest, a, pc, pd, α, β),
+            dest -> bipermutedimsadd!(dest, a, pc, pd, α, β),
+        )
+        dest = randn(elt, size(ref))
+        expected = α * ref + β * dest
+        @test f!(dest) ≈ expected
     end
 end

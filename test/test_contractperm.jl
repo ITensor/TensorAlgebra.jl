@@ -1,7 +1,8 @@
 using StableRNGs: StableRNG
 using TensorAlgebra: TensorAlgebra, MatricizeContract, contractop, contractop!,
     contractopalign, contractperm, contractperm!, contractpermadd!, contractpermalign,
-    contractpermop, contractpermop!, contractpermopadd!, contractpermopalign
+    contractpermop, contractpermop!, contractpermopadd!, contractpermopalign,
+    contractpermopscalealign
 using Test: @test, @test_throws, @testset
 
 # The bipermutation rungs of the contract ladder, called directly. The labels entry points only
@@ -88,6 +89,20 @@ using Test: @test, @test_throws, @testset
         end
     end
 
+    @testset "contractpermopscalealign scales and promotes" begin
+        for (op1, op2) in ((identity, identity), (conj, identity))
+            ref_op = reshape(reshape(op1.(a1), 6, 4) * op2.(a2), 2, 3, 5)
+            c = contractpermopscalealign((3, 1), (2,), op1, a1, p1..., op2, a2, p2..., im)
+            @test eltype(c) === complex(elt)
+            @test c ≈ im * permutedims(ref_op, (3, 1, 2))
+            c! = zero(c)
+            TensorAlgebra.contractpermopscale!(
+                c!, (3, 1), (2,), op1, a1, p1..., op2, a2, p2..., im
+            )
+            @test c! ≈ c
+        end
+    end
+
     @testset "op wrappers" begin
         for (op1, op2) in ((identity, identity), (conj, identity), (conj, conj))
             ref_op = reshape(reshape(op1.(a1), 6, 4) * op2.(a2), 2, 3, 5)
@@ -116,17 +131,10 @@ using Test: @test, @test_throws, @testset
             zeros(elt, 5, 3, 2), (1, 2), (3,), identity, a1, p1..., identity, a2, p2...,
             true, false
         )
-        if elt <: Complex
-            @test_throws ArgumentError contractpermopadd!(
-                zeros(real(elt), 2, 3, 5), (1, 2), (3,), identity, a1, p1..., identity, a2,
-                p2..., true, false
-            )
-        else
-            @test_throws ArgumentError contractpermopadd!(
-                zeros(elt, 2, 3, 5), (1, 2), (3,), identity, a1, p1..., identity, a2, p2...,
-                im, false
-            )
-        end
+        @test_throws ArgumentError contractpermopadd!(
+            zeros(elt, 2, 3, 5), (1, 2), (3,), abs, a1, p1..., identity, a2, p2...,
+            true, false
+        )
     end
 
     @testset "deprecated check and allocation keys forward" begin
