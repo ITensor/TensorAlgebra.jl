@@ -97,8 +97,9 @@ function LinearAlgebra.dot(a::ConjArray, b::ConjArray)
 end
 LinearAlgebra.dot(a::ConjArray, b::AbstractArray) = LinearAlgebra.dot(copy(a), b)
 LinearAlgebra.dot(a::AbstractArray, b::ConjArray) = LinearAlgebra.dot(a, copy(b))
-# Resolve ambiguities with LinearAlgebra's `Diagonal` methods (Julia 1.10), which would index the
-# lazy operand elementwise anyway.
+# Resolve ambiguities with the `dot(::AbstractMatrix, ::Diagonal)` methods of LinearAlgebra in
+# Julia 1.10, which would index the lazy operand elementwise anyway. Later versions do not have
+# them, so remove these once Julia 1.10 support is dropped.
 function LinearAlgebra.dot(a::ConjArray{<:Any, 2}, b::LinearAlgebra.Diagonal)
     return LinearAlgebra.dot(copy(a), b)
 end
