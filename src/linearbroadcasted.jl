@@ -185,7 +185,7 @@ _compose_op(f, g) = f ∘ g
 function permutedimsconjadd!(
         dest, isconj::Bool, src::ScaledBroadcasted, perm, α::Number, β::Number
     )
-    c = isconj ? conj(coeff(src)) : coeff(src)
+    c = conjop(isconj)(coeff(src))
     return permutedimsconjadd!(dest, isconj, unscaled(src), perm, c * α, β)
 end
 

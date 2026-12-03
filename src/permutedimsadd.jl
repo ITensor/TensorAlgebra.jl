@@ -58,7 +58,7 @@ function check_input(
     ndims(dest) == length(perm) ||
         throw(DimensionMismatch("destination ndims does not match permutation length"))
     axes_src = map(p -> axes(src, p), perm)
-    axes(dest) == (isconj ? map(conj, axes_src) : axes_src) ||
+    axes(dest) == map(conjop(isconj), axes_src) ||
         throw(DimensionMismatch("destination axes do not match permuted source axes"))
     return nothing
 end

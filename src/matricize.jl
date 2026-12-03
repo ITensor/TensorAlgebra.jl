@@ -145,8 +145,8 @@ function allocate_output(
         ::typeof(bipermutedimsconjscale), isconj::Bool, src, perm_co, perm_do, α
     )
     T = Base.promote_op(*, typeof(α), eltype(src))
-    axes_co = map(i -> isconj ? conj(axes(src, i)) : axes(src, i), perm_co)
-    axes_do = map(i -> isconj ? conj(axes(src, i)) : axes(src, i), perm_do)
+    axes_co = map(i -> conjop(isconj)(axes(src, i)), perm_co)
+    axes_do = map(i -> conjop(isconj)(axes(src, i)), perm_do)
     # `similar_map` takes the domain axes un-dualized.
     return similar_map(src, T, axes_co, conj.(axes_do))
 end

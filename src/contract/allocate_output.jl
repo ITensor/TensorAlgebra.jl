@@ -29,8 +29,8 @@ function check_input(
         )
     )
     for (i, j) in zip(perm1_domain, perm2_codomain)
-        ax1 = isconj1 ? conj(axes(a1, i)) : axes(a1, i)
-        ax2 = isconj2 ? conj(axes(a2, j)) : axes(a2, j)
+        ax1 = conjop(isconj1)(axes(a1, i))
+        ax2 = conjop(isconj2)(axes(a2, j))
         dual(ax1) == ax2 || throw(
             ArgumentError(
                 "Contracted axes do not match: `$(conjop(isconj1))(axes(a1, $i)) = $ax1` and `$(conjop(isconj2))(axes(a2, $j)) = $ax2`"
@@ -124,8 +124,8 @@ function output_axes(
         isconj1::Bool, a1, perm1_codomain, perm1_domain,
         isconj2::Bool, a2, perm2_codomain, perm2_domain
     )
-    axes1 = isconj1 ? map(conj, axes(a1)) : axes(a1)
-    axes2 = isconj2 ? map(conj, axes(a2)) : axes(a2)
+    axes1 = map(conjop(isconj1), axes(a1))
+    axes2 = map(conjop(isconj2), axes(a2))
     axes_codomain, _ = bipartition(axes1, perm1_codomain, perm1_domain)
     _, axes_domain = bipartition(axes2, perm2_codomain, perm2_domain)
     axes_uncontracted = (axes_codomain..., axes_domain...)
