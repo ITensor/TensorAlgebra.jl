@@ -14,7 +14,7 @@ function bipermutedimsopadd!(
         perm_codomain, perm_domain,
         α::Number, β::Number
     )
-    check_input(bipermutedimsopadd!, dest, op, src, perm_codomain, perm_domain)
+    check_input(bipermutedimsconjadd!, dest, isopconj(op), src, perm_codomain, perm_domain)
     _conjadd!(dest.diag, isopconj(op), src.diag, α, β)
     return dest
 end
@@ -65,10 +65,10 @@ function allocate_output(
         α
     )
     axes_codomain_dest, _ = output_axes(
-        contractpermopalign,
+        contractpermconjalign,
         perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain
+        isopconj(op1), a1, perm1_codomain, perm1_domain,
+        isopconj(op2), a2, perm2_codomain, perm2_domain
     )
     T = Base.promote_op(*, typeof(α), Base.promote_op(matprod, eltype(a1), eltype(a2)))
     return Diagonal(zero!(similar(a1.diag, T, (only(axes_codomain_dest),))))

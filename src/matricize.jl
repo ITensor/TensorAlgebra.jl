@@ -27,9 +27,9 @@ Return `op.(permutedims(src, perm))` in new storage, where `op` is `identity` or
 `perm` gives an all-codomain result, and with `perm_codomain` and `perm_domain` the dimensions
 `perm_codomain` are in the codomain and `perm_domain` in the domain.
 """
-permutedimsop(op, src, perm) = bipermutedimsop(op, src, perm, ())
+permutedimsop(op, src, perm) = bipermutedimsconj(isopconj(op), src, perm, ())
 function permutedimsop(op, src, perm_codomain, perm_domain)
-    return bipermutedimsop(op, src, perm_codomain, perm_domain)
+    return bipermutedimsconj(isopconj(op), src, perm_codomain, perm_domain)
 end
 
 """
@@ -78,7 +78,15 @@ function bipermutedimsop(op, a, perm_codomain, perm_domain)
     # Allocates through the `permutedimsop` key, since registered downstream releases overload it.
     # Forward to `bipermutedimsopscale` with `α = true` once they overload its key instead.
     dest = allocate_output(permutedimsop, op, a, perm_codomain, perm_domain)
-    return bipermutedimsopadd!(dest, op, a, perm_codomain, perm_domain, true, false)
+    return bipermutedimsconjadd!(
+        dest,
+        isopconj(op),
+        a,
+        perm_codomain,
+        perm_domain,
+        true,
+        false
+    )
 end
 
 """
@@ -88,8 +96,15 @@ Return `α * op.(permutedims(a, (perm_codomain..., perm_domain...)))` in new sto
 [`bipermutedimsop`](@ref), with the element type promoted over `α`.
 """
 function bipermutedimsopscale(op, a, perm_codomain, perm_domain, α::Number)
-    dest = allocate_output(bipermutedimsopscale, op, a, perm_codomain, perm_domain, α)
-    return bipermutedimsopscale!(dest, op, a, perm_codomain, perm_domain, α)
+    dest = allocate_output(
+        bipermutedimsconjscale,
+        isopconj(op),
+        a,
+        perm_codomain,
+        perm_domain,
+        α
+    )
+    return bipermutedimsconjscale!(dest, isopconj(op), a, perm_codomain, perm_domain, α)
 end
 
 """
@@ -98,7 +113,15 @@ end
 In-place counterpart of [`bipermutedimsopscale`](@ref): write `α * op.(a)` permuted into `dest`.
 """
 function bipermutedimsopscale!(dest, op, a, perm_codomain, perm_domain, α::Number)
-    return bipermutedimsopadd!(dest, op, a, perm_codomain, perm_domain, α, false)
+    return bipermutedimsconjadd!(
+        dest,
+        isopconj(op),
+        a,
+        perm_codomain,
+        perm_domain,
+        α,
+        false
+    )
 end
 
 function allocate_output(::typeof(bipermutedimsopscale), op, src, perm_co, perm_do, α)
@@ -121,9 +144,18 @@ the out-of-place counterpart of [`bipermutedimsopadd!`](@ref), with the element 
 over all arguments.
 """
 function bipermutedimsopadd(b, op, a, perm_codomain, perm_domain, α::Number, β::Number)
-    dest = allocate_output(bipermutedimsopadd, b, op, a, perm_codomain, perm_domain, α, β)
+    dest = allocate_output(
+        bipermutedimsconjadd,
+        b,
+        isopconj(op),
+        a,
+        perm_codomain,
+        perm_domain,
+        α,
+        β
+    )
     scaleadd!(dest, b, β, false)
-    return bipermutedimsopadd!(dest, op, a, perm_codomain, perm_domain, α, true)
+    return bipermutedimsconjadd!(dest, isopconj(op), a, perm_codomain, perm_domain, α, true)
 end
 
 function allocate_output(::typeof(bipermutedimsopadd), b, op, a, perm_co, perm_do, α, β)
@@ -141,7 +173,15 @@ end
 In-place counterpart of [`bipermutedimsop`](@ref): write `op.(a)` permuted into `dest`.
 """
 function bipermutedimsop!(dest, op, a, perm_codomain, perm_domain)
-    return bipermutedimsopadd!(dest, op, a, perm_codomain, perm_domain, true, false)
+    return bipermutedimsconjadd!(
+        dest,
+        isopconj(op),
+        a,
+        perm_codomain,
+        perm_domain,
+        true,
+        false
+    )
 end
 function bipermutedims(a, biperm::BiTuple)
     return bipermutedims(a, biperm.t1, biperm.t2)
@@ -166,9 +206,9 @@ See also [`matricizeopcopy`](@ref), [`matricizeopview`](@ref) and [`unmatricize`
 """
 function matricizeop(op, a, perm_codomain, perm_domain)
     check_biperm(a, perm_codomain, perm_domain)
-    is_output_view(matricizeop, op, a, perm_codomain, perm_domain) &&
-        return matricizeopview(op, a, perm_codomain, perm_domain)
-    return matricizeopcopy(op, a, perm_codomain, perm_domain)
+    is_output_view(matricizeconj, isopconj(op), a, perm_codomain, perm_domain) &&
+        return matricizeconjview(isopconj(op), a, perm_codomain, perm_domain)
+    return matricizeconjcopy(isopconj(op), a, perm_codomain, perm_domain)
 end
 
 """
@@ -185,7 +225,7 @@ function matricize(a, ndims_codomain::Val)
     return matricize(a, identitybiperm(ndims_codomain, Val(ndims(a)))...)
 end
 function matricizeop(op, a, ndims_codomain::Val)
-    return matricizeop(op, a, identitybiperm(ndims_codomain, Val(ndims(a)))...)
+    return matricizeconj(isopconj(op), a, identitybiperm(ndims_codomain, Val(ndims(a)))...)
 end
 
 """
@@ -195,8 +235,8 @@ Matricize `op.(a)` into new storage that the caller owns. `op` is `identity` or 
 """
 function matricizeopcopy(op, a, perm_codomain, perm_domain)
     check_biperm(a, perm_codomain, perm_domain)
-    dest = allocate_output(matricizeop, op, a, perm_codomain, perm_domain)
-    return matricizeop!(dest, op, a, perm_codomain, perm_domain)
+    dest = allocate_output(matricizeconj, isopconj(op), a, perm_codomain, perm_domain)
+    return matricizeconj!(dest, isopconj(op), a, perm_codomain, perm_domain)
 end
 
 """
@@ -320,7 +360,15 @@ end
 function matricizeop!(dest, op, a::AbstractArray, perm_codomain, perm_domain)
     perm = (perm_codomain..., perm_domain...)
     dest_tensor = reshape(dest, map(i -> size(a, i), perm))
-    bipermutedimsopadd!(dest_tensor, op, a, perm_codomain, perm_domain, true, false)
+    bipermutedimsconjadd!(
+        dest_tensor,
+        isopconj(op),
+        a,
+        perm_codomain,
+        perm_domain,
+        true,
+        false
+    )
     return dest
 end
 # `reshape` alone only checks the total length, so it would accept a wrong split.

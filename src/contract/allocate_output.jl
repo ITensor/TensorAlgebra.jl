@@ -37,10 +37,10 @@ function check_input(
         )
     end
     axes_codomain, axes_domain = output_axes(
-        contractpermopalign,
+        contractpermconjalign,
         perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain
+        isopconj(op1), a1, perm1_codomain, perm1_domain,
+        isopconj(op2), a2, perm2_codomain, perm2_domain
     )
     axes(a_dest) == (axes_codomain..., conj.(axes_domain)...) || throw(
         DimensionMismatch("destination axes do not match the axes of the contraction")
@@ -141,10 +141,10 @@ function allocate_output(
         α
     )
     axes_codomain_dest, axes_domain_dest = output_axes(
-        contractpermopalign,
+        contractpermconjalign,
         perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain
+        isopconj(op1), a1, perm1_codomain, perm1_domain,
+        isopconj(op2), a2, perm2_codomain, perm2_domain
     )
     T = Base.promote_op(*, typeof(α), Base.promote_op(matprod, eltype(a1), eltype(a2)))
     return zero!(similar_map(a1, T, axes_codomain_dest, axes_domain_dest))
@@ -157,10 +157,10 @@ function allocate_output(
         op2, a2, perm2_codomain, perm2_domain
     )
     return allocate_output(
-        contractpermopscalealign,
+        contractpermconjscalealign,
         perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain,
+        isopconj(op1), a1, perm1_codomain, perm1_domain,
+        isopconj(op2), a2, perm2_codomain, perm2_domain,
         true
     )
 end

@@ -233,8 +233,8 @@ function TensorAlgebra.matricizeop!(
         dest::AbstractTensorMap, op,
         t::AbstractTensorMap, perm_codomain, perm_domain
     )
-    return TensorAlgebra.bipermutedimsopadd!(
-        dest, op, t, perm_codomain, perm_domain, true, false
+    return TensorAlgebra.bipermutedimsconjadd!(
+        dest, TensorAlgebra.isopconj(op), t, perm_codomain, perm_domain, true, false
     )
 end
 

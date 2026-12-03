@@ -118,7 +118,8 @@ Each `op` is `identity` or `conj`.
 function contractop(op1, a1, labels1, op2, a2, labels2; kwargs...)
     l1, l2 = encode_contraction_labels(labels1, labels2)
     l_dest = contract_labels(l1, l2)
-    a_dest = contractopalign(l_dest, op1, a1, l1, op2, a2, l2; kwargs...)
+    a_dest =
+        contractconjalign(l_dest, isopconj(op1), a1, l1, isopconj(op2), a2, l2; kwargs...)
     return a_dest, decode_contraction_labels(l_dest, labels1, labels2)
 end
 
@@ -145,8 +146,9 @@ function _contractopalign(
     ) where {K}
     biperm_dest, biperm1, biperm2 =
         labels_to_biperms(contract, Val(K), labels_dest, labels1, labels2, contracted1)
-    return contractpermopalign(
-        biperm_dest..., op1, a1, biperm1..., op2, a2, biperm2...; kwargs...
+    return contractpermconjalign(
+        biperm_dest..., isopconj(op1), a1, biperm1..., isopconj(op2), a2, biperm2...;
+        kwargs...
     )
 end
 
@@ -166,10 +168,10 @@ function contractpermop(
     Ndest = Val(length(perm1_codomain) + length(perm2_domain))
     perm_dest_codomain, perm_dest_domain =
         bipartition(ntuple(identity, Ndest), Ndest_codomain)
-    return contractpermopalign(
+    return contractpermconjalign(
         perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain;
+        isopconj(op1), a1, perm1_codomain, perm1_domain,
+        isopconj(op2), a2, perm2_codomain, perm2_domain;
         kwargs...
     )
 end
@@ -188,10 +190,10 @@ function contractpermopalign(
         op2, a2, perm2_codomain, perm2_domain;
         kwargs...
     )
-    return contractpermopscalealign(
+    return contractpermconjscalealign(
         perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain,
+        isopconj(op1), a1, perm1_codomain, perm1_domain,
+        isopconj(op2), a2, perm2_codomain, perm2_domain,
         true; kwargs...
     )
 end
@@ -228,16 +230,16 @@ function contractpermopscalealign(
         kwargs...
     )
     a_dest = allocate_output(
-        contractpermopscalealign,
+        contractpermconjscalealign,
         perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain,
+        isopconj(op1), a1, perm1_codomain, perm1_domain,
+        isopconj(op2), a2, perm2_codomain, perm2_domain,
         α
     )
-    return contractpermopscale!(
+    return contractpermconjscale!(
         a_dest, perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain,
+        isopconj(op1), a1, perm1_codomain, perm1_domain,
+        isopconj(op2), a2, perm2_codomain, perm2_domain,
         α; kwargs...
     )
 end
@@ -257,10 +259,10 @@ function contractpermopscale!(
         α::Number;
         kwargs...
     )
-    return contractpermopadd!(
+    return contractpermconjadd!(
         a_dest, perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain,
+        isopconj(op1), a1, perm1_codomain, perm1_domain,
+        isopconj(op2), a2, perm2_codomain, perm2_domain,
         α, false; kwargs...
     )
 end
@@ -321,8 +323,9 @@ function contractop!(
         op2, a2, labels2;
         kwargs...
     )
-    return contractopadd!(
-        a_dest, labels_dest, op1, a1, labels1, op2, a2, labels2, true, false; kwargs...
+    return contractconjadd!(
+        a_dest, labels_dest, isopconj(op1), a1, labels1, isopconj(op2), a2, labels2, true,
+        false; kwargs...
     )
 end
 
@@ -342,10 +345,10 @@ function contractpermop!(
         op2, a2, perm2_codomain, perm2_domain;
         kwargs...
     )
-    return contractpermopadd!(
+    return contractpermconjadd!(
         a_dest, perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain,
+        isopconj(op1), a1, perm1_codomain, perm1_domain,
+        isopconj(op2), a2, perm2_codomain, perm2_domain,
         true, false; kwargs...
     )
 end
@@ -428,8 +431,9 @@ function _contractopadd!(
     ) where {K}
     biperm_dest, biperm1, biperm2 =
         labels_to_biperms(contract, Val(K), labels_dest, labels1, labels2, contracted1)
-    return contractpermopadd!(
-        a_dest, biperm_dest..., op1, a1, biperm1..., op2, a2, biperm2..., α, β; kwargs...
+    return contractpermconjadd!(
+        a_dest, biperm_dest..., isopconj(op1), a1, biperm1..., isopconj(op2), a2,
+        biperm2..., α, β; kwargs...
     )
 end
 
@@ -457,11 +461,11 @@ function contractpermopadd!(
     )
     # Inputs are validated by the algorithm's method.
     algorithm = select_algorithm(contract!, alg, (a_dest, a1, a2))
-    return contractpermopadd!(
+    return contractpermconjadd!(
         algorithm,
         a_dest, perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain,
+        isopconj(op1), a1, perm1_codomain, perm1_domain,
+        isopconj(op2), a2, perm2_codomain, perm2_domain,
         α, β
     )
 end

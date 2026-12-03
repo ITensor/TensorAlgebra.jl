@@ -74,7 +74,7 @@ function bipermutedimsopadd!(
         α::Number, β::Number
     )
     perm = (perm_codomain..., perm_domain...)
-    check_input(bipermutedimsopadd!, dest, op, src, perm_codomain, perm_domain)
+    check_input(bipermutedimsconjadd!, dest, isopconj(op), src, perm_codomain, perm_domain)
 
     src′ = permuteddims(src, perm)
     if SV.isstrided(dest) && SV.isstrided(src′)
@@ -111,8 +111,8 @@ function bipermutedimsopadd!(
         α::Number, β::Number
     )
     w = _permuteddims_perm(src)
-    return bipermutedimsopadd!(
-        dest, op, parent(src),
+    return bipermutedimsconjadd!(
+        dest, isopconj(op), parent(src),
         map(j -> w[j], perm_codomain), map(j -> w[j], perm_domain),
         α, β
     )
@@ -133,12 +133,12 @@ permutation is either flat or split into `perm_codomain` and `perm_domain`, as i
 function permutedimsopadd!(
         dest, op, src, perm, α::Number, β::Number
     )
-    return bipermutedimsopadd!(dest, op, src, perm, (), α, β)
+    return bipermutedimsconjadd!(dest, isopconj(op), src, perm, (), α, β)
 end
 function permutedimsopadd!(
         dest, op, src, perm_codomain, perm_domain, α::Number, β::Number
     )
-    return bipermutedimsopadd!(dest, op, src, perm_codomain, perm_domain, α, β)
+    return bipermutedimsconjadd!(dest, isopconj(op), src, perm_codomain, perm_domain, α, β)
 end
 
 # ---------------------------------------------------------------------------- #
@@ -171,10 +171,18 @@ Overwrite `dest` with `permutedims(op.(src), perm)`, where `op` is `identity` or
 the permutation either flat or split into `perm_codomain` and `perm_domain`.
 """
 function permutedimsop!(dest, op, src, perm)
-    return bipermutedimsopadd!(dest, op, src, perm, (), true, false)
+    return bipermutedimsconjadd!(dest, isopconj(op), src, perm, (), true, false)
 end
 function permutedimsop!(dest, op, src, perm_codomain, perm_domain)
-    return bipermutedimsopadd!(dest, op, src, perm_codomain, perm_domain, true, false)
+    return bipermutedimsconjadd!(
+        dest,
+        isopconj(op),
+        src,
+        perm_codomain,
+        perm_domain,
+        true,
+        false
+    )
 end
 
 """
