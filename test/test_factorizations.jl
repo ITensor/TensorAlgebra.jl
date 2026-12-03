@@ -451,10 +451,10 @@ module FactorizationMatricizeTestUtils
     end
     # Delegate every hook to the dense hooks on the unwrapped parent, so the matricization
     # aliases exactly where a plain `Array`'s would.
-    function TA.is_output_view(
+    function TA.isoutputview(
             ::typeof(TA.matricizeop), op, a::AliasingArray, perm_codomain, perm_domain
         )
-        return TA.is_output_view(TA.matricizeop, op, a.parent, perm_codomain, perm_domain)
+        return TA.isoutputview(TA.matricizeop, op, a.parent, perm_codomain, perm_domain)
     end
     function TA.matricizeopview(op, a::AliasingArray, perm_codomain, perm_domain)
         return TA.matricizeopview(op, a.parent, perm_codomain, perm_domain)

@@ -79,7 +79,7 @@ using Test: @test, @test_throws, @testset
         dz = Diagonal(elt <: Complex ? elt[1 + 2im, 3 - im, 2im] : elt[1, 3, 2])
         for op in (identity, conj), (pc, pd) in (((1,), (2,)), ((2,), (1,)))
             ref = TensorAlgebra.matricizeop(op, dz, pc, pd)
-            if TensorAlgebra.is_output_view(TensorAlgebra.matricizeop, op, dz, pc, pd)
+            if TensorAlgebra.isoutputview(TensorAlgebra.matricizeop, op, dz, pc, pd)
                 m = TensorAlgebra.matricizeopview(op, dz, pc, pd)
                 @test Base.mightalias(m, dz)
                 @test m == ref
@@ -90,14 +90,14 @@ using Test: @test, @test_throws, @testset
         end
         # Only the identity op on the untransposed split aliases. `matricizeopview` hands back
         # `dz` itself, so a declared share under `conj` would silently skip the conjugation.
-        @test TensorAlgebra.is_output_view(
+        @test TensorAlgebra.isoutputview(
             TensorAlgebra.matricizeop,
             identity,
             dz,
             (1,),
             (2,)
         )
-        @test !TensorAlgebra.is_output_view(TensorAlgebra.matricizeop, conj, dz, (1,), (2,))
+        @test !TensorAlgebra.isoutputview(TensorAlgebra.matricizeop, conj, dz, (1,), (2,))
 
         dest = Diagonal(zeros(elt, 3))
         src = Diagonal(elt[7, 8, 9])

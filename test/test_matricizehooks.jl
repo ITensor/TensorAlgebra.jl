@@ -10,6 +10,7 @@ module MatricizeHooksTestUtils
     # Minimal hooks so a round trip (`one!`) can run through the wrapper. All of them dispatch on
     # `MyArray`, so a path that dropped the wrapper and re-derived the hooks from the plain fused
     # matrix would miss them and error.
+    # Overloads through the deprecated `is_output_view` alias.
     function TA.is_output_view(
             ::typeof(TA.matricizeop), op, a::MyArray, perm_codomain, perm_domain
         )

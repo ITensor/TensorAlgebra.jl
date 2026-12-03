@@ -256,7 +256,7 @@ end
 """
 function matricizeconj(isconj::Bool, a, perm_codomain, perm_domain)
     check_biperm(a, perm_codomain, perm_domain)
-    is_output_view(matricizeconj, isconj, a, perm_codomain, perm_domain) &&
+    isoutputview(matricizeconj, isconj, a, perm_codomain, perm_domain) &&
         return matricizeconjview(isconj, a, perm_codomain, perm_domain)
     return matricizeconjcopy(isconj, a, perm_codomain, perm_domain)
 end
@@ -307,7 +307,7 @@ end
     matricizeopview(op, a, perm_codomain, perm_domain) -> m
 
 Matricize `op.(a)` as a matrix sharing `a`'s memory. `op` is `identity` or `conj`. Overload
-this for the arguments where [`is_output_view`](@ref) returns `true`.
+this for the arguments where [`isoutputview`](@ref) returns `true`.
 """
 function matricizeopview(op, a, perm_codomain, perm_domain)
     return throw(MethodError(matricizeopview, (op, a, perm_codomain, perm_domain)))
@@ -359,22 +359,24 @@ function allocate_output(::typeof(matricizeop), op, a, perm_codomain, perm_domai
 end
 
 """
-    is_output_view(matricizeop, op, a, perm_codomain, perm_domain) -> Bool
+    isoutputview(matricizeop, op, a, perm_codomain, perm_domain) -> Bool
 
 Whether `matricizeop(op, a, perm_codomain, perm_domain)` returns a result sharing memory with
 `a`. Defaults to `false`. Overload it together with [`matricizeopview`](@ref), which builds the
 view.
 """
-function is_output_view(::typeof(matricizeop), op, a, perm_codomain, perm_domain)
+function isoutputview(::typeof(matricizeop), op, a, perm_codomain, perm_domain)
     return false
 end
+# Deprecated alias. Remove in the next breaking release.
+const is_output_view = isoutputview
 
 # Forwards to the `op` form, which downstream packages overload. Flip in the next breaking
 # release.
-function is_output_view(
+function isoutputview(
         ::typeof(matricizeconj), isconj::Bool, a, perm_codomain, perm_domain
     )
-    return is_output_view(matricizeop, conjop(isconj), a, perm_codomain, perm_domain)
+    return isoutputview(matricizeop, conjop(isconj), a, perm_codomain, perm_domain)
 end
 
 """
@@ -441,7 +443,7 @@ end
 # A `DenseArray` is matricized as a view, its reshape, when the dimensions are already in order and
 # there is no `conj`. Other arrays are copied by default, since their reshape is a wrapper that
 # `mul!` doesn't send to BLAS.
-function is_output_view(
+function isoutputview(
         ::typeof(matricizeop), op, a::DenseArray, perm_codomain, perm_domain
     )
     return op === identity && isidentitybiperm(perm_codomain, perm_domain)

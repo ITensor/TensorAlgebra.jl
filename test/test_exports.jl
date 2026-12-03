@@ -45,7 +45,7 @@ using Test: @test, @testset
                 :eig_trunc,
                 :eig_vals, :eigh_full, :eigh_trunc, :eigh_vals, :fill_map,
                 :flattenlinear, :has_bipartition, :infer_aux_space, :invsqrth_safe,
-                :is_output_view,
+                :is_output_view, :isoutputview,
                 :is_projected, :isidentitybiperm, :isopconj, :label_type, :left_null,
                 :left_orth,
                 :left_polar, :LinearBroadcasted, :linearbroadcasted, :lq_compact,
