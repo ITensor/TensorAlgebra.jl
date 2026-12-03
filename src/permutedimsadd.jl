@@ -39,6 +39,7 @@ end
 # ---------------------------------------------------------------------------- #
 
 function bipermutedimsopadd! end
+function bipermutedimsconjadd! end
 
 """
     check_input(f, args...)
@@ -49,17 +50,25 @@ as an in-place one like [`contractpermopadd!`](@ref), calls it.
 function check_input end
 
 function check_input(
-        ::typeof(bipermutedimsopadd!), dest, op, src,
+        ::typeof(bipermutedimsconjadd!), dest, isconj::Bool, src,
         perm_codomain, perm_domain
     )
-    isopconj(op)
     check_biperm(src, perm_codomain, perm_domain)
     perm = (perm_codomain..., perm_domain...)
     ndims(dest) == length(perm) ||
         throw(DimensionMismatch("destination ndims does not match permutation length"))
-    axes(dest) == map(p -> op(axes(src, p)), perm) ||
+    axes_src = map(p -> axes(src, p), perm)
+    axes(dest) == (isconj ? map(conj, axes_src) : axes_src) ||
         throw(DimensionMismatch("destination axes do not match permuted source axes"))
     return nothing
+end
+# Deprecated key, still called downstream.
+function check_input(
+        ::typeof(bipermutedimsopadd!), dest, op, src, perm_codomain, perm_domain
+    )
+    return check_input(
+        bipermutedimsconjadd!, dest, isopconj(op), src, perm_codomain, perm_domain
+    )
 end
 
 """
@@ -130,15 +139,28 @@ end
 permutation is either flat or split into `perm_codomain` and `perm_domain`, as in
 [`bipermutedimsopadd!`](@ref).
 """
-function permutedimsopadd!(
-        dest, op, src, perm, α::Number, β::Number
-    )
-    return bipermutedimsconjadd!(dest, isopconj(op), src, perm, (), α, β)
+function permutedimsopadd!(dest, op, src, perm, α::Number, β::Number)
+    return permutedimsconjadd!(dest, isopconj(op), src, perm, α, β)
 end
 function permutedimsopadd!(
         dest, op, src, perm_codomain, perm_domain, α::Number, β::Number
     )
-    return bipermutedimsconjadd!(dest, isopconj(op), src, perm_codomain, perm_domain, α, β)
+    return permutedimsconjadd!(dest, isopconj(op), src, perm_codomain, perm_domain, α, β)
+end
+
+"""
+    permutedimsconjadd!(dest, isconj::Bool, src, perm, α, β) -> dest
+    permutedimsconjadd!(dest, isconj::Bool, src, perm_codomain, perm_domain, α, β) -> dest
+
+[`permutedimsopadd!`](@ref) with `op = isconj ? conj : identity`.
+"""
+function permutedimsconjadd!(dest, isconj::Bool, src, perm, α::Number, β::Number)
+    return bipermutedimsconjadd!(dest, isconj, src, perm, (), α, β)
+end
+function permutedimsconjadd!(
+        dest, isconj::Bool, src, perm_codomain, perm_domain, α::Number, β::Number
+    )
+    return bipermutedimsconjadd!(dest, isconj, src, perm_codomain, perm_domain, α, β)
 end
 
 # ---------------------------------------------------------------------------- #
@@ -171,18 +193,23 @@ Overwrite `dest` with `permutedims(op.(src), perm)`, where `op` is `identity` or
 the permutation either flat or split into `perm_codomain` and `perm_domain`.
 """
 function permutedimsop!(dest, op, src, perm)
-    return bipermutedimsconjadd!(dest, isopconj(op), src, perm, (), true, false)
+    return permutedimsconj!(dest, isopconj(op), src, perm)
 end
 function permutedimsop!(dest, op, src, perm_codomain, perm_domain)
-    return bipermutedimsconjadd!(
-        dest,
-        isopconj(op),
-        src,
-        perm_codomain,
-        perm_domain,
-        true,
-        false
-    )
+    return permutedimsconj!(dest, isopconj(op), src, perm_codomain, perm_domain)
+end
+
+"""
+    permutedimsconj!(dest, isconj::Bool, src, perm) -> dest
+    permutedimsconj!(dest, isconj::Bool, src, perm_codomain, perm_domain) -> dest
+
+[`permutedimsop!`](@ref) with `op = isconj ? conj : identity`.
+"""
+function permutedimsconj!(dest, isconj::Bool, src, perm)
+    return bipermutedimsconjadd!(dest, isconj, src, perm, (), true, false)
+end
+function permutedimsconj!(dest, isconj::Bool, src, perm_codomain, perm_domain)
+    return bipermutedimsconjadd!(dest, isconj, src, perm_codomain, perm_domain, true, false)
 end
 
 """
