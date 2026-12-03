@@ -220,21 +220,22 @@ function TensorAlgebra.matricizeopview(
     return t
 end
 # A `TensorMap`'s matricization is a regrouping of its indices, so its destination is the permuted
-# one, whose spaces are dualized under `op === conj` as `tensoradd!` requires.
+# one, whose spaces are dualized under `isconj` as `tensoradd!` requires.
 function TensorAlgebra.allocate_output(
-        ::typeof(TensorAlgebra.matricizeop), op,
+        ::typeof(TensorAlgebra.matricizeconj), isconj::Bool,
         t::AbstractTensorMap, perm_codomain, perm_domain
     )
     return TensorAlgebra.allocate_output(
-        TensorAlgebra.permutedimsop, op, t, perm_codomain, perm_domain
+        TensorAlgebra.permutedimsop, TensorAlgebra.conjop(isconj), t, perm_codomain,
+        perm_domain
     )
 end
-function TensorAlgebra.matricizeop!(
-        dest::AbstractTensorMap, op,
+function TensorAlgebra.matricizeconj!(
+        dest::AbstractTensorMap, isconj::Bool,
         t::AbstractTensorMap, perm_codomain, perm_domain
     )
-    return TensorAlgebra.bipermutedimsopadd!(
-        dest, op, t, perm_codomain, perm_domain, true, false
+    return TensorAlgebra.bipermutedimsconjadd!(
+        dest, isconj, t, perm_codomain, perm_domain, true, false
     )
 end
 

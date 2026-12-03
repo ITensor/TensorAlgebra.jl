@@ -7,16 +7,12 @@ function check_biperm(a, perm_codomain, perm_domain)
 end
 
 function check_input(
-        ::typeof(contractpermopadd!),
+        ::typeof(contractpermconjadd!),
         a_dest, perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain,
+        isconj1::Bool, a1, perm1_codomain, perm1_domain,
+        isconj2::Bool, a2, perm2_codomain, perm2_domain,
         α::Number, β::Number
     )
-    for op in (op1, op2)
-        op === identity || op === conj ||
-            throw(ArgumentError("`op` must be `identity` or `conj`, got `$op`"))
-    end
     check_biperm(a1, perm1_codomain, perm1_domain)
     check_biperm(a2, perm2_codomain, perm2_domain)
     length(perm_dest_codomain) + length(perm_dest_domain) ==
@@ -30,24 +26,40 @@ function check_input(
         )
     )
     for (i, j) in zip(perm1_domain, perm2_codomain)
-        ax1 = op1(axes(a1, i))
-        ax2 = op2(axes(a2, j))
+        ax1 = conjop(isconj1)(axes(a1, i))
+        ax2 = conjop(isconj2)(axes(a2, j))
         dual(ax1) == ax2 || throw(
             ArgumentError(
-                "Contracted axes do not match: `$op1(axes(a1, $i)) = $ax1` and `$op2(axes(a2, $j)) = $ax2`"
+                "Contracted axes do not match: `$(conjop(isconj1))(axes(a1, $i)) = $ax1` and `$(conjop(isconj2))(axes(a2, $j)) = $ax2`"
             )
         )
     end
     axes_codomain, axes_domain = output_axes(
-        contractpermopalign,
+        contractpermconjalign,
         perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain
+        isconj1, a1, perm1_codomain, perm1_domain,
+        isconj2, a2, perm2_codomain, perm2_domain
     )
     axes(a_dest) == (axes_codomain..., conj.(axes_domain)...) || throw(
         DimensionMismatch("destination axes do not match the axes of the contraction")
     )
     return nothing
+end
+# Deprecated key, still called downstream.
+function check_input(
+        ::typeof(contractpermopadd!),
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain,
+        α::Number, β::Number
+    )
+    return check_input(
+        contractpermconjadd!,
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        isopconj(op1), a1, perm1_codomain, perm1_domain,
+        isopconj(op2), a2, perm2_codomain, perm2_domain,
+        α, β
+    )
 end
 
 # Deprecated keys, still called downstream. `contract` takes the arguments of `contractperm` and
@@ -104,13 +116,15 @@ The codomain and domain axes of the result of `f` called with `args`.
 function output_axes end
 
 function output_axes(
-        ::typeof(contractpermopalign),
+        ::typeof(contractpermconjalign),
         perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain
+        isconj1::Bool, a1, perm1_codomain, perm1_domain,
+        isconj2::Bool, a2, perm2_codomain, perm2_domain
     )
-    axes_codomain, _ = bipartition(map(op1, axes(a1)), perm1_codomain, perm1_domain)
-    _, axes_domain = bipartition(map(op2, axes(a2)), perm2_codomain, perm2_domain)
+    axes1 = map(conjop(isconj1), axes(a1))
+    axes2 = map(conjop(isconj2), axes(a2))
+    axes_codomain, _ = bipartition(axes1, perm1_codomain, perm1_domain)
+    _, axes_domain = bipartition(axes2, perm2_codomain, perm2_domain)
     axes_uncontracted = (axes_codomain..., axes_domain...)
     axes_codomain_dest, axes_domain_dest = bipartition(
         axes_uncontracted, perm_dest_codomain, perm_dest_domain
@@ -118,7 +132,20 @@ function output_axes(
     # `similar_map` takes the domain axes un-dualized.
     return axes_codomain_dest, conj.(axes_domain_dest)
 end
-# Deprecated key, forwarding to `contractpermopalign`. Remove in the next breaking release.
+# Deprecated keys, forwarding to `contractpermconjalign`. Remove in the next breaking release.
+function output_axes(
+        ::typeof(contractpermopalign),
+        perm_dest_codomain, perm_dest_domain,
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain
+    )
+    return output_axes(
+        contractpermconjalign,
+        perm_dest_codomain, perm_dest_domain,
+        isopconj(op1), a1, perm1_codomain, perm1_domain,
+        isopconj(op2), a2, perm2_codomain, perm2_domain
+    )
+end
 function output_axes(
         ::typeof(contractpermalign),
         perm_dest_codomain, perm_dest_domain,
@@ -126,10 +153,10 @@ function output_axes(
         a2, perm2_codomain, perm2_domain
     )
     return output_axes(
-        contractpermopalign,
+        contractpermconjalign,
         perm_dest_codomain, perm_dest_domain,
-        identity, a1, perm1_codomain, perm1_domain,
-        identity, a2, perm2_codomain, perm2_domain
+        false, a1, perm1_codomain, perm1_domain,
+        false, a2, perm2_codomain, perm2_domain
     )
 end
 
@@ -143,13 +170,31 @@ function allocate_output(
         α
     )
     axes_codomain_dest, axes_domain_dest = output_axes(
-        contractpermopalign,
+        contractpermconjalign,
         perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain
+        isopconj(op1), a1, perm1_codomain, perm1_domain,
+        isopconj(op2), a2, perm2_codomain, perm2_domain
     )
     T = Base.promote_op(*, typeof(α), Base.promote_op(matprod, eltype(a1), eltype(a2)))
     return zero!(similar_map(a1, T, axes_codomain_dest, axes_domain_dest))
+end
+
+# Forwards to the `op` form, which downstream packages overload. Flip in the next breaking
+# release.
+function allocate_output(
+        ::typeof(contractpermconjscalealign),
+        perm_dest_codomain, perm_dest_domain,
+        isconj1::Bool, a1, perm1_codomain, perm1_domain,
+        isconj2::Bool, a2, perm2_codomain, perm2_domain,
+        α
+    )
+    return allocate_output(
+        contractpermopscalealign,
+        perm_dest_codomain, perm_dest_domain,
+        conjop(isconj1), a1, perm1_codomain, perm1_domain,
+        conjop(isconj2), a2, perm2_codomain, perm2_domain,
+        α
+    )
 end
 # Deprecated keys, forwarding toward `contractpermopscalealign`. Remove in the next breaking release.
 function allocate_output(
@@ -159,10 +204,10 @@ function allocate_output(
         op2, a2, perm2_codomain, perm2_domain
     )
     return allocate_output(
-        contractpermopscalealign,
+        contractpermconjscalealign,
         perm_dest_codomain, perm_dest_domain,
-        op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain,
+        isopconj(op1), a1, perm1_codomain, perm1_domain,
+        isopconj(op2), a2, perm2_codomain, perm2_domain,
         true
     )
 end

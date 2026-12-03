@@ -20,11 +20,11 @@ for f in (
             ndims(A) == length(perm_codomain) + length(perm_domain) ||
                 throw(ArgumentError("Invalid bipermutation"))
             A_mat =
-            if is_output_view(matricizeop, identity, A, perm_codomain, perm_domain)
-                A_shared = matricizeopview(identity, A, perm_codomain, perm_domain)
+            if is_output_view(matricizeconj, false, A, perm_codomain, perm_domain)
+                A_shared = matricizeconjview(false, A, perm_codomain, perm_domain)
                 MatrixAlgebraKit.copy_input(MatrixAlgebraKit.$f, A_shared)
             else
-                A_gather = matricizeopcopy(identity, A, perm_codomain, perm_domain)
+                A_gather = matricizeconjcopy(false, A, perm_codomain, perm_domain)
                 if eltype(A_gather) === float(eltype(A_gather))
                     A_gather
                 else
@@ -658,11 +658,11 @@ function one end
 # Write the identity into `A`.
 function one!(A, ndims_codomain::Val)
     perm_codomain, perm_domain = identitybiperm(ndims_codomain, Val(ndims(A)))
-    if is_output_view(matricizeop, identity, A, perm_codomain, perm_domain)
-        MatrixAlgebra.one!(matricizeopview(identity, A, perm_codomain, perm_domain))
+    if is_output_view(matricizeconj, false, A, perm_codomain, perm_domain)
+        MatrixAlgebra.one!(matricizeconjview(false, A, perm_codomain, perm_domain))
         return A
     end
-    A_mat = matricizeopcopy(identity, A, perm_codomain, perm_domain)
+    A_mat = matricizeconjcopy(false, A, perm_codomain, perm_domain)
     MatrixAlgebra.one!(A_mat)
     return unmatricize!(A, A_mat, ndims_codomain)
 end
