@@ -19,7 +19,7 @@ TensorAlgebra.axes(t::AbstractTensorMap) = ntuple(i -> space(t, i), numind(t))
 TensorAlgebra.size(t::AbstractTensorMap, i::Int) = dim(space(t, i))
 TensorAlgebra.size(t::AbstractTensorMap) = ntuple(i -> dim(space(t, i)), numind(t))
 TensorAlgebra.ndims_codomain(t::AbstractTensorMap) = numout(t)
-TensorAlgebra.has_bipartition(::AbstractTensorMap) = true
+TensorAlgebra.hasbipartition(::AbstractTensorMap) = true
 
 # `t[]` on a rank-0 `TensorMap` requires a trivial sector type; `TensorKit.scalar` is the
 # general spelling.
