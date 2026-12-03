@@ -392,6 +392,20 @@ using Test: @test, @test_throws, @testset
     # The factorizations are generic over the matricize hooks, so a `TensorMap` reaches them
     # through the extension rather than through any dedicated method. Each factor is checked for
     # the spaces it carries as well as for reconstructing the input.
+    @testset "a lazy conjugate of a TensorMap" begin
+        W = Rep[U₁](0 => 2, 1 => 1)
+        X = Rep[U₁](0 => 1, 1 => 2)
+        Z = Rep[U₁](0 => 1, 1 => 2)
+        t = randn(rng, elt, W ⊗ X, Z)
+        c = TensorAlgebra.conjed(t)
+        @test c isa TensorAlgebra.ConjArray
+        @test TensorAlgebra.conjed(c) === t
+        @test TensorAlgebra.permutedimsconj(false, c, (1, 3), (2,)) ≈
+            TensorAlgebra.permutedimsop(conj, t, (1, 3), (2,))
+        @test TensorAlgebra.matricizeconjcopy(false, c, (1, 2), (3,)) ≈
+            TensorAlgebra.matricizeopcopy(conj, t, (1, 2), (3,))
+    end
+
     @testset "factorizations" begin
         W = Rep[U₁](0 => 2, 1 => 1)
         X = Rep[U₁](0 => 1, 1 => 2)

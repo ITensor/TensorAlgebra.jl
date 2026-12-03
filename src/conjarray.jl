@@ -1,20 +1,22 @@
 """
-    ConjArray(a::AbstractArray)
+    ConjArray(a)
 
 Lazy conjugate of `a`, constructed by [`conjed`](@ref). Its axes are the conjugated (dualized)
 axes of `a` and its elements are the conjugated elements of `a`. Permuting, matricizing or
-contracting it does not materialize the conjugate. Scalar indexing is disallowed.
+contracting it does not materialize the conjugate. Scalar indexing is disallowed. `a` need not
+be an `AbstractArray`, so a `TensorMap` can be wrapped too.
 """
-struct ConjArray{T, N, P <: AbstractArray{T, N}} <: AbstractArray{T, N}
+struct ConjArray{T, N, P} <: AbstractArray{T, N}
     parent::P
 end
+ConjArray(a) = ConjArray{eltype(a), ndims(a), typeof(a)}(a)
 
 """
-    conjed(a::AbstractArray)
+    conjed(a)
 
 Lazy conjugate of `a`, returning a [`ConjArray`](@ref). `conjed(conjed(a))` returns `a`.
 """
-conjed(a::AbstractArray) = ConjArray(a)
+conjed(a) = ConjArray(a)
 conjed(a::ConjArray) = parent(a)
 
 # Methods that assume `conj` acts elementwise on the stored data (`fill!`, `==`, `mapreduce`, `dot`
