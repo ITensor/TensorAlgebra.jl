@@ -42,8 +42,9 @@ end
     @test dot(conjed(d), m) ≈ dot(conj(d), m)
     @test conjed(d) == conj(d)
     @test sum(conjed(d)) ≈ sum(conj(d))
-    # Writing elementwise is only defined for a dense parent.
-    @test_throws ArgumentError fill!(conjed(copy(d)), 1)
+    dz = conjed(copy(d))
+    @test fill!(dz, 0) === dz
+    @test iszero(parent(dz))
     @test Array(c) == conj(a)
     @test sum(c) ≈ sum(conj(a))
     @test maximum(real, c) == maximum(real, a)

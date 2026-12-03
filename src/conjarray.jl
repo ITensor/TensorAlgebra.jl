@@ -19,10 +19,10 @@ Lazy conjugate of `a`, returning a [`ConjArray`](@ref). `conjed(conjed(a))` retu
 conjed(a) = ConjArray(a)
 conjed(a::ConjArray) = parent(a)
 
-# Methods that assume `conj` acts elementwise on the stored data (`fill!`, and the non-allocating
-# `==`, `mapreduce` and `dot` with one lazy operand) are defined only for a dense parent. For a
-# graded array, conjugation also dualizes the axes and can carry fermion signs, so the generic
-# methods materialize the conjugate instead.
+# The non-allocating `==`, `mapreduce` and `dot` with one lazy operand assume `conj` acts elementwise
+# on the stored data, so they are defined only for a dense parent. For a graded array, conjugation
+# also dualizes the axes and can carry fermion signs, so the generic methods materialize the
+# conjugate instead.
 const ConjDenseArray{T, N} = ConjArray{T, N, <:DenseArray{T, N}}
 
 Base.parent(a::ConjArray) = a.parent
@@ -75,7 +75,9 @@ function Base.copyto!(dest::ConjArray, src::ConjArray)
     copyto!(parent(dest), parent(src))
     return dest
 end
-function Base.fill!(a::ConjDenseArray, value)
+# Assumes `conj` acts elementwise on the stored data. An array type whose `conj` carries signs
+# (fermionic graded arrays) overloads this for a `ConjArray` of itself.
+function Base.fill!(a::ConjArray, value)
     fill!(parent(a), conj(value))
     return a
 end
