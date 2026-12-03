@@ -19,10 +19,10 @@ Lazy conjugate of `a`, returning a [`ConjArray`](@ref). `conjed(conjed(a))` retu
 conjed(a) = ConjArray(a)
 conjed(a::ConjArray) = parent(a)
 
-# The non-allocating `==`, `mapreduce` and `dot` with one lazy operand assume `conj` acts elementwise
-# on the stored data, so they are defined only for a dense parent. For a graded array, conjugation
-# also dualizes the axes and can carry fermion signs, so the generic methods materialize the
-# conjugate instead.
+# The non-allocating `==` and `dot` with one lazy operand assume `conj` acts elementwise on the
+# stored data, so they are defined only for a dense parent. For a graded array, conjugation also
+# dualizes the axes and can carry fermion signs, so the generic methods materialize the conjugate
+# instead.
 const ConjDenseArray{T, N} = ConjArray{T, N, <:DenseArray{T, N}}
 
 Base.parent(a::ConjArray) = a.parent
@@ -99,8 +99,9 @@ LinearAlgebra.dot(a::ConjArray, b::AbstractArray) = LinearAlgebra.dot(copy(a), b
 LinearAlgebra.dot(a::AbstractArray, b::ConjArray) = LinearAlgebra.dot(a, copy(b))
 LinearAlgebra.dot(a::ConjDenseArray, b::DenseArray) = transpose(vec(parent(a))) * vec(b)
 LinearAlgebra.dot(a::DenseArray, b::ConjDenseArray) = conj(LinearAlgebra.dot(b, a))
-Base.mapreduce(f, op, a::ConjArray; kwargs...) = mapreduce(f, op, copy(a); kwargs...)
-function Base.mapreduce(f, op, a::ConjDenseArray; kwargs...)
+# Assumes `conj` acts elementwise on the stored data. An array type whose `conj` carries signs
+# (fermionic graded arrays) overloads this for a `ConjArray` of itself.
+function Base.mapreduce(f, op, a::ConjArray; kwargs...)
     return mapreduce(f ∘ conj, op, parent(a); kwargs...)
 end
 Base.permutedims(a::ConjArray, perm) = TensorAlgebra.permutedims(a, perm)
