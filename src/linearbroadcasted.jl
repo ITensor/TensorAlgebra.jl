@@ -58,8 +58,8 @@ arguments(a::ScaledBroadcasted) = (coeff(a), unscaled(a))
     ConjBroadcasted(parent)
 
 Lazy conjugate of `parent` in a [`LinearBroadcasted`](@ref) expression, produced when a broadcast
-applies `conj`. Its axes are the conjugated axes of `parent`. It is not an `AbstractArray`, so it
-can also wrap a non-array operand such as a `TensorMap`.
+applies `conj`. Its axes are the conjugated axes of `parent`. Unlike [`ConjArray`](@ref) it is not
+an `AbstractArray`, so it can also wrap a non-array operand such as a `TensorMap`.
 """
 struct ConjBroadcasted{P} <: LinearBroadcasted
     parent::P

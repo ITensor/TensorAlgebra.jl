@@ -171,6 +171,8 @@ function contractconjalign(
         labels2;
         kwargs...
     )
+    isconj1, a1 = _unwrap_conj(isconj1, a1)
+    isconj2, a2 = _unwrap_conj(isconj2, a2)
     t1 = ntuple(i -> labels1[i], Val(ndims(a1)))
     t2 = ntuple(i -> labels2[i], Val(ndims(a2)))
     contracted1 = map(in(t2), t1)
@@ -297,6 +299,8 @@ function contractpermconjalign(
         isconj2::Bool, a2, perm2_codomain, perm2_domain;
         kwargs...
     )
+    isconj1, a1 = _unwrap_conj(isconj1, a1)
+    isconj2, a2 = _unwrap_conj(isconj2, a2)
     return contractpermopalign(
         perm_dest_codomain, perm_dest_domain,
         conjop(isconj1), a1, perm1_codomain, perm1_domain,
@@ -352,6 +356,8 @@ function contractpermconjscalealign(
         α::Number;
         kwargs...
     )
+    isconj1, a1 = _unwrap_conj(isconj1, a1)
+    isconj2, a2 = _unwrap_conj(isconj2, a2)
     a_dest = allocate_output(
         contractpermconjscalealign,
         perm_dest_codomain, perm_dest_domain,
@@ -655,6 +661,8 @@ function contractconjadd!(
         α::Number, β::Number;
         kwargs...
     )
+    isconj1, a1 = _unwrap_conj(isconj1, a1)
+    isconj2, a2 = _unwrap_conj(isconj2, a2)
     t1 = ntuple(i -> labels1[i], Val(ndims(a1)))
     t2 = ntuple(i -> labels2[i], Val(ndims(a2)))
     contracted1 = map(in(t2), t1)
@@ -754,6 +762,8 @@ function contractpermconjadd!(
         α::Number, β::Number;
         kwargs...
     )
+    isconj1, a1 = _unwrap_conj(isconj1, a1)
+    isconj2, a2 = _unwrap_conj(isconj2, a2)
     return contractpermopadd!(
         a_dest, perm_dest_codomain, perm_dest_domain,
         conjop(isconj1), a1, perm1_codomain, perm1_domain,
