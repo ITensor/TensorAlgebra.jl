@@ -280,6 +280,31 @@ function contractpermopalign(
     )
 end
 
+# Forwards to the `op` form, which downstream packages overload. Flip in the next breaking
+# release.
+"""
+    contractpermconjalign(perm_dest_codomain, perm_dest_domain,
+                          isconj1::Bool, a1, perm1_codomain, perm1_domain,
+                          isconj2::Bool, a2, perm2_codomain, perm2_domain; alg = nothing)
+        -> a_dest
+
+[`contractpermopalign`](@ref) with `op1 = isconj1 ? conj : identity` and
+`op2 = isconj2 ? conj : identity`.
+"""
+function contractpermconjalign(
+        perm_dest_codomain, perm_dest_domain,
+        isconj1::Bool, a1, perm1_codomain, perm1_domain,
+        isconj2::Bool, a2, perm2_codomain, perm2_domain;
+        kwargs...
+    )
+    return contractpermopalign(
+        perm_dest_codomain, perm_dest_domain,
+        conjop(isconj1), a1, perm1_codomain, perm1_domain,
+        conjop(isconj2), a2, perm2_codomain, perm2_domain;
+        kwargs...
+    )
+end
+
 """
     contractpermopscalealign(perm_dest_codomain, perm_dest_domain,
                              op1, a1, perm1_codomain, perm1_domain,
@@ -705,6 +730,50 @@ function contractpermopadd!(
                 α, β,
             )
         )
+    )
+end
+
+# Forwards to the `op` form, which downstream packages overload. Flip in the next breaking
+# release.
+"""
+    contractpermconjadd!(a_dest, perm_dest_codomain, perm_dest_domain,
+                         isconj1::Bool, a1, perm1_codomain, perm1_domain,
+                         isconj2::Bool, a2, perm2_codomain, perm2_domain, α, β;
+                         alg = nothing) -> a_dest
+    contractpermconjadd!(alg::ContractAlgorithm, a_dest, perm_dest_codomain, perm_dest_domain,
+                         isconj1::Bool, a1, perm1_codomain, perm1_domain,
+                         isconj2::Bool, a2, perm2_codomain, perm2_domain, α, β) -> a_dest
+
+[`contractpermopadd!`](@ref) with `op1 = isconj1 ? conj : identity` and
+`op2 = isconj2 ? conj : identity`.
+"""
+function contractpermconjadd!(
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        isconj1::Bool, a1, perm1_codomain, perm1_domain,
+        isconj2::Bool, a2, perm2_codomain, perm2_domain,
+        α::Number, β::Number;
+        kwargs...
+    )
+    return contractpermopadd!(
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        conjop(isconj1), a1, perm1_codomain, perm1_domain,
+        conjop(isconj2), a2, perm2_codomain, perm2_domain,
+        α, β; kwargs...
+    )
+end
+function contractpermconjadd!(
+        algorithm::ContractAlgorithm,
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        isconj1::Bool, a1, perm1_codomain, perm1_domain,
+        isconj2::Bool, a2, perm2_codomain, perm2_domain,
+        α::Number, β::Number
+    )
+    return contractpermopadd!(
+        algorithm,
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        conjop(isconj1), a1, perm1_codomain, perm1_domain,
+        conjop(isconj2), a2, perm2_codomain, perm2_domain,
+        α, β
     )
 end
 

@@ -292,6 +292,17 @@ function matricizeopcopy(op, a, perm_codomain, perm_domain)
     return matricizeconj!(dest, isopconj(op), a, perm_codomain, perm_domain)
 end
 
+# Forwards to the `op` form, which downstream packages overload. Flip in the next breaking
+# release.
+"""
+    matricizeconjcopy(isconj::Bool, a, perm_codomain, perm_domain) -> m
+
+[`matricizeopcopy`](@ref) with `op = isconj ? conj : identity`.
+"""
+function matricizeconjcopy(isconj::Bool, a, perm_codomain, perm_domain)
+    return matricizeopcopy(conjop(isconj), a, perm_codomain, perm_domain)
+end
+
 """
     matricizeopview(op, a, perm_codomain, perm_domain) -> m
 
@@ -300,6 +311,17 @@ this for the arguments where [`is_output_view`](@ref) returns `true`.
 """
 function matricizeopview(op, a, perm_codomain, perm_domain)
     return throw(MethodError(matricizeopview, (op, a, perm_codomain, perm_domain)))
+end
+
+# Forwards to the `op` form, which downstream packages overload. Flip in the next breaking
+# release.
+"""
+    matricizeconjview(isconj::Bool, a, perm_codomain, perm_domain) -> m
+
+[`matricizeopview`](@ref) with `op = isconj ? conj : identity`.
+"""
+function matricizeconjview(isconj::Bool, a, perm_codomain, perm_domain)
+    return matricizeopview(conjop(isconj), a, perm_codomain, perm_domain)
 end
 
 """
@@ -345,6 +367,14 @@ view.
 """
 function is_output_view(::typeof(matricizeop), op, a, perm_codomain, perm_domain)
     return false
+end
+
+# Forwards to the `op` form, which downstream packages overload. Flip in the next breaking
+# release.
+function is_output_view(
+        ::typeof(matricizeconj), isconj::Bool, a, perm_codomain, perm_domain
+    )
+    return is_output_view(matricizeop, conjop(isconj), a, perm_codomain, perm_domain)
 end
 
 """

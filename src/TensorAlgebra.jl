@@ -35,7 +35,6 @@ include("matrixfunctions.jl")
 include("similar_map.jl")
 include("projectto.jl")
 include("linearbroadcasted.jl")
-include("conj.jl")
 include("precompile.jl")
 
 end

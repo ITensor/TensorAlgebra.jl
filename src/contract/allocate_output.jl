@@ -6,9 +6,6 @@ function check_biperm(a, perm_codomain, perm_domain)
     return nothing
 end
 
-function contractpermconjadd! end
-function contractpermconjalign end
-
 function check_input(
         ::typeof(contractpermconjadd!),
         a_dest, perm_dest_codomain, perm_dest_domain,
@@ -180,6 +177,24 @@ function allocate_output(
     )
     T = Base.promote_op(*, typeof(α), Base.promote_op(matprod, eltype(a1), eltype(a2)))
     return zero!(similar_map(a1, T, axes_codomain_dest, axes_domain_dest))
+end
+
+# Forwards to the `op` form, which downstream packages overload. Flip in the next breaking
+# release.
+function allocate_output(
+        ::typeof(contractpermconjscalealign),
+        perm_dest_codomain, perm_dest_domain,
+        isconj1::Bool, a1, perm1_codomain, perm1_domain,
+        isconj2::Bool, a2, perm2_codomain, perm2_domain,
+        α
+    )
+    return allocate_output(
+        contractpermopscalealign,
+        perm_dest_codomain, perm_dest_domain,
+        conjop(isconj1), a1, perm1_codomain, perm1_domain,
+        conjop(isconj2), a2, perm2_codomain, perm2_domain,
+        α
+    )
 end
 # Deprecated keys, forwarding toward `contractpermopscalealign`. Remove in the next breaking release.
 function allocate_output(

@@ -1,6 +1,14 @@
 using Strided: Strided
 using StridedViews: StridedViews as SV
 
+# `op` is `identity` or `conj`, and `isconj` the corresponding `Bool`.
+conjop(isconj::Bool) = isconj ? conj : identity
+function isopconj(op)
+    op === conj && return true
+    op === identity && return false
+    return throw(ArgumentError("`op` must be `identity` or `conj`, got `$op`"))
+end
+
 """
     permuteddims(a, perm)
 
@@ -92,6 +100,19 @@ function bipermutedimsopadd!(
         _conjadd!(dest, isopconj(op), src′, α, β)
     end
     return dest
+end
+
+# Forwards to the `op` form, which downstream packages overload. Flip in the next breaking
+# release.
+"""
+    bipermutedimsconjadd!(dest, isconj::Bool, src, perm_codomain, perm_domain, α, β) -> dest
+
+[`bipermutedimsopadd!`](@ref) with `op = isconj ? conj : identity`.
+"""
+function bipermutedimsconjadd!(
+        dest, isconj::Bool, src, perm_codomain, perm_domain, α::Number, β::Number
+    )
+    return bipermutedimsopadd!(dest, conjop(isconj), src, perm_codomain, perm_domain, α, β)
 end
 
 # `x -> α * conj(x)` or `x -> α * x`, chosen at run time so one compiled kernel serves both.
