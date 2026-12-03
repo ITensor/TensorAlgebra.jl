@@ -1,6 +1,7 @@
 using StableRNGs: StableRNG
-using TensorAlgebra: TensorAlgebra, MatricizeContract, contractperm, contractperm!,
-    contractpermadd!, contractpermalign, contractpermopadd!, contractpermopalign,
+using TensorAlgebra: TensorAlgebra, MatricizeContract, contractop, contractop!,
+    contractopalign, contractperm, contractperm!, contractpermadd!, contractpermalign,
+    contractpermop, contractpermop!, contractpermopadd!, contractpermopalign,
     contractpermopscalealign
 using Test: @test, @test_throws, @testset
 
@@ -99,6 +100,28 @@ using Test: @test, @test_throws, @testset
                 c!, (3, 1), (2,), op1, a1, p1..., op2, a2, p2..., im
             )
             @test c! ≈ c
+        end
+    end
+
+    @testset "op wrappers" begin
+        for (op1, op2) in ((identity, identity), (conj, identity), (conj, conj))
+            ref_op = reshape(reshape(op1.(a1), 6, 4) * op2.(a2), 2, 3, 5)
+            @test contractpermop(op1, a1, p1..., op2, a2, p2...) ≈ ref_op
+            dest = fill(elt(7), destsize((3, 1, 2)))
+            @test contractpermop!(
+                dest, (3, 1), (2,), op1, a1, p1..., op2, a2, p2...
+            ) === dest
+            @test dest ≈ permutedims(ref_op, (3, 1, 2))
+            c, labels = contractop(op1, a1, (:i, :j, :k), op2, a2, (:k, :l))
+            @test c ≈ ref_op
+            @test collect(labels) == [:i, :j, :l]
+            @test contractopalign((:l, :i, :j), op1, a1, (:i, :j, :k), op2, a2, (:k, :l)) ≈
+                permutedims(ref_op, (3, 1, 2))
+            dest = fill(elt(7), destsize((3, 1, 2)))
+            @test contractop!(
+                dest, (:l, :i, :j), op1, a1, (:i, :j, :k), op2, a2, (:k, :l)
+            ) === dest
+            @test dest ≈ permutedims(ref_op, (3, 1, 2))
         end
     end
 
