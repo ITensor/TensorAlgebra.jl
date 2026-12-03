@@ -52,8 +52,7 @@ function check_input(
         ::typeof(bipermutedimsopadd!), dest, op, src,
         perm_codomain, perm_domain
     )
-    op === identity || op === conj ||
-        throw(ArgumentError("`op` must be `identity` or `conj`, got `$op`"))
+    isopconj(op)
     check_biperm(src, perm_codomain, perm_domain)
     perm = (perm_codomain..., perm_domain...)
     ndims(dest) == length(perm) ||
@@ -79,9 +78,9 @@ function bipermutedimsopadd!(
 
     src′ = permuteddims(src, perm)
     if SV.isstrided(dest) && SV.isstrided(src′)
-        _conjadd!(SV.StridedView(dest), op === conj, SV.StridedView(src′), α, β)
+        _conjadd!(SV.StridedView(dest), isopconj(op), SV.StridedView(src′), α, β)
     else
-        _conjadd!(dest, op === conj, src′, α, β)
+        _conjadd!(dest, isopconj(op), src′, α, β)
     end
     return dest
 end

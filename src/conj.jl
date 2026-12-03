@@ -4,6 +4,11 @@
 # implementations move here and the `op` forms forward to these.
 
 conjop(isconj::Bool) = isconj ? conj : identity
+function isopconj(op)
+    op === conj && return true
+    op === identity && return false
+    return throw(ArgumentError("`op` must be `identity` or `conj`, got `$op`"))
+end
 
 # ---------------------------------------------------------------------------- #
 # Permute

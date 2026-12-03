@@ -15,7 +15,7 @@ function bipermutedimsopadd!(
         α::Number, β::Number
     )
     check_input(bipermutedimsopadd!, dest, op, src, perm_codomain, perm_domain)
-    _conjadd!(dest.diag, op === conj, src.diag, α, β)
+    _conjadd!(dest.diag, isopconj(op), src.diag, α, β)
     return dest
 end
 

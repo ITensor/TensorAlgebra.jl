@@ -13,10 +13,8 @@ function check_input(
         op2, a2, perm2_codomain, perm2_domain,
         α::Number, β::Number
     )
-    for op in (op1, op2)
-        op === identity || op === conj ||
-            throw(ArgumentError("`op` must be `identity` or `conj`, got `$op`"))
-    end
+    isopconj(op1)
+    isopconj(op2)
     check_biperm(a1, perm1_codomain, perm1_domain)
     check_biperm(a2, perm2_codomain, perm2_domain)
     length(perm_dest_codomain) + length(perm_dest_domain) ==
