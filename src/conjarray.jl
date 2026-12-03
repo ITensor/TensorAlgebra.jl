@@ -97,8 +97,9 @@ function LinearAlgebra.dot(a::ConjArray, b::ConjArray)
 end
 LinearAlgebra.dot(a::ConjArray, b::AbstractArray) = LinearAlgebra.dot(copy(a), b)
 LinearAlgebra.dot(a::AbstractArray, b::ConjArray) = LinearAlgebra.dot(a, copy(b))
-# Resolve ambiguities with LinearAlgebra's `dot(::Diagonal, ::AbstractMatrix)` and
-# `dot(::AbstractMatrix, ::Diagonal)`, which would index the lazy operand elementwise anyway.
+# Only needed to resolve the ambiguities between `dot(::ConjArray, ::AbstractArray)` and
+# `dot(::AbstractArray, ::ConjArray)` above and LinearAlgebra's `dot(::AbstractMatrix, ::Diagonal)`
+# and `dot(::Diagonal, ::AbstractMatrix)`.
 function LinearAlgebra.dot(a::ConjArray{<:Any, 2}, b::LinearAlgebra.Diagonal)
     return LinearAlgebra.dot(copy(a), b)
 end
