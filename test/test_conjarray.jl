@@ -65,6 +65,7 @@ end
     @test TA.zero!(d) === d
     @test iszero(parent(d))
     @test similar(c, Float64, (2, 5)) isa Matrix{Float64}
+    @test similar(c, Float64, axes(c)) isa Matrix{Float64}
 end
 
 @testset "factorizations of a ConjArray" begin

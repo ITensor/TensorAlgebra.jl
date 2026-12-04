@@ -48,6 +48,18 @@ end
 function Base.similar(a::ConjArray, ::Type{T}, dims::Dims) where {T}
     return similar(parent(a), T, dims)
 end
+function Base.similar(
+        a::ConjArray, ::Type{T}, ax::Tuple{AbstractUnitRange, Vararg{AbstractUnitRange}}
+    ) where {T}
+    return similar(parent(a), T, ax)
+end
+# Resolves the ambiguity with Base's
+# `similar(::AbstractArray, ::Type, ::Tuple{Union{Integer, OneTo}, Vararg{Union{Integer, OneTo}}})`.
+function Base.similar(
+        a::ConjArray, ::Type{T}, ax::Tuple{Base.OneTo, Vararg{Base.OneTo}}
+    ) where {T}
+    return similar(parent(a), T, ax)
+end
 
 # Materialize as the eager `conj.(a)`, so array types with their own `conj` (graded fermion signs)
 # agree.
