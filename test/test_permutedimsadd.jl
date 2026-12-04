@@ -1,9 +1,10 @@
 using Adapt: adapt
-using JLArrays: JLArray
 using TensorAlgebra: TensorAlgebra, ConjBroadcasted, PermutedDims, add!, bipermutedimsadd!,
     bipermutedimsop, bipermutedimsop!, bipermutedimsopadd!, permuteddims, permutedimsadd!,
     permutedimsop, permutedimsop!, permutedimsopadd!, scaleadd!
 using Test: @test, @testset
+
+include("setup.jl")
 
 # A non-`AbstractArray` operand, to check that `permuteddims` falls back to `PermutedDims`.
 struct NotAnArray{P}
@@ -11,7 +12,7 @@ struct NotAnArray{P}
 end
 
 @testset "[permutedims]add!" begin
-    @testset "scaleadd!(b, a, α, β) (arraytype=$arrayt)" for arrayt in (Array, JLArray)
+    @testset "scaleadd!(b, a, α, β) (arraytype=$arrayt)" for arrayt in arraytypes
         dev = adapt(arrayt)
         a = dev(randn(2, 2, 2))
         α = 2
@@ -23,10 +24,8 @@ end
         end
     end
     @testset "scaleadd!(b, a::PermutedDimsArray, α, β) (arraytype=$arrayt)" for arrayt in
-        (
-            Array,
-            JLArray,
-        )
+        arraytypes
+
         dev = adapt(arrayt)
         a = dev(randn(2, 2, 2))
         α = 2
@@ -37,7 +36,7 @@ end
             @test b′ ≈ β * b + α * permutedims(a, (3, 1, 2))
         end
     end
-    @testset "add!(b, a) (arraytype=$arrayt)" for arrayt in (Array, JLArray)
+    @testset "add!(b, a) (arraytype=$arrayt)" for arrayt in arraytypes
         dev = adapt(arrayt)
         a = dev(randn(2, 2, 2))
         b = dev(randn(2, 2, 2))
@@ -45,7 +44,7 @@ end
         add!(b′, a)
         @test b′ ≈ b + a
     end
-    @testset "permutedimsadd! (arraytype=$arrayt)" for arrayt in (Array, JLArray)
+    @testset "permutedimsadd! (arraytype=$arrayt)" for arrayt in arraytypes
         dev = adapt(arrayt)
         a = dev(randn(2, 2, 2))
         perm = (3, 1, 2)
@@ -58,10 +57,8 @@ end
         end
     end
     @testset "bipermutedimsopadd! unwraps PermutedDimsArray src (arraytype=$arrayt)" for arrayt in
-        (
-            Array,
-            JLArray,
-        )
+        arraytypes
+
         dev = adapt(arrayt)
         parent = dev(randn(2, 3, 4, 5))
         w = (3, 1, 4, 2)
@@ -89,10 +86,8 @@ end
         @test parent(p) === x
     end
     @testset "bipermutedimsopadd! unwraps PermutedDims src (arraytype=$arrayt)" for arrayt in
-        (
-            Array,
-            JLArray,
-        )
+        arraytypes
+
         dev = adapt(arrayt)
         parent = dev(randn(2, 3, 4, 5))
         w = (3, 1, 4, 2)
@@ -109,10 +104,8 @@ end
         end
     end
     @testset "bipermutedimsopadd! unwraps ConjBroadcasted src (arraytype=$arrayt)" for arrayt in
-        (
-            Array,
-            JLArray,
-        )
+        arraytypes
+
         dev = adapt(arrayt)
         parent = dev(randn(ComplexF64, 2, 3, 4, 5))
         src = ConjBroadcasted(parent)
@@ -136,10 +129,8 @@ end
         end
     end
     @testset "scaleadd!(b, ConjBroadcasted(a)) matches eager conj (arraytype=$arrayt)" for arrayt in
-        (
-            Array,
-            JLArray,
-        )
+        arraytypes
+
         dev = adapt(arrayt)
         a = dev(randn(ComplexF64, 2, 3, 4))
         α = 2
@@ -173,10 +164,8 @@ end
         @test dest[] == 3 * 7 + 5 * 2
     end
     @testset "permutedims / permutedims! (out-of-place, arraytype=$arrayt)" for arrayt in
-        (
-            Array,
-            JLArray,
-        )
+        arraytypes
+
         dev = adapt(arrayt)
         a = dev(randn(2, 3, 4))
         ref = permutedims(a, (3, 1, 2))
@@ -195,7 +184,7 @@ end
         TensorAlgebra.permutedims!(dest, a, (), (3, 1, 2))
         @test dest == ref
     end
-    @testset "permutedimsopadd! (arraytype=$arrayt)" for arrayt in (Array,)
+    @testset "permutedimsopadd! (arraytype=$arrayt)" for arrayt in arraytypes
         dev = adapt(arrayt)
         a = dev(randn(ComplexF64, 2, 2, 2))
         perm = (3, 1, 2)
