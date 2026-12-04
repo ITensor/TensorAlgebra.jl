@@ -19,12 +19,6 @@ Lazy conjugate of `a`, returning a [`ConjArray`](@ref). `conjed(conjed(a))` retu
 conjed(a) = ConjArray(a)
 conjed(a::ConjArray) = parent(a)
 
-# The non-allocating `==` and `dot` with one lazy operand assume `conj` acts elementwise on the
-# stored data, so they are defined only for a dense parent. For a graded array, conjugation also
-# dualizes the axes and can carry fermion signs, so the generic methods materialize the conjugate
-# instead.
-const ConjDenseArray{T, N, P <: DenseArray{T, N}} = ConjArray{T, N, P}
-
 Base.parent(a::ConjArray) = a.parent
 
 Base.axes(a::ConjArray) = map(conj, axes(parent(a)))
@@ -94,32 +88,92 @@ function Base.fill!(a::ConjArray, value)
     return a
 end
 
+# `==` and `dot` with one lazy operand assume `conj` acts elementwise on the stored data. An array
+# type whose `conj` carries signs (fermionic graded arrays) overloads them for a `ConjArray` of
+# itself.
 Base.:(==)(a::ConjArray, b::ConjArray) = parent(a) == parent(b)
-Base.:(==)(a::ConjArray, b::AbstractArray) = copy(a) == b
-Base.:(==)(a::AbstractArray, b::ConjArray) = a == copy(b)
-function Base.:(==)(a::ConjDenseArray, b::DenseArray)
+function Base.:(==)(a::ConjArray, b::AbstractArray)
     axes(a) == axes(b) || return false
-    return mapreduce((x, y) -> conj(x) == y, &, parent(a), b; init = true)
+    return mapreduce(
+        identity,
+        &,
+        _broadcasted_flat((x, y) -> conj(x) == y, parent(a), b);
+        init = true
+    )
 end
-Base.:(==)(a::DenseArray, b::ConjDenseArray) = b == a
+Base.:(==)(a::AbstractArray, b::ConjArray) = b == a
 LinearAlgebra.norm(a::ConjArray, p::Real = 2) = LinearAlgebra.norm(parent(a), p)
 Base.iszero(a::ConjArray) = iszero(parent(a))
 function LinearAlgebra.dot(a::ConjArray, b::ConjArray)
-    return conj(LinearAlgebra.dot(parent(a), parent(b)))
+    return LinearAlgebra.dot(parent(b), parent(a))
 end
-LinearAlgebra.dot(a::ConjArray, b::AbstractArray) = LinearAlgebra.dot(copy(a), b)
-LinearAlgebra.dot(a::AbstractArray, b::ConjArray) = LinearAlgebra.dot(a, copy(b))
+LinearAlgebra.dot(a::ConjArray, b::AbstractArray) = _dot_conj(parent(a), b)
+LinearAlgebra.dot(a::AbstractArray, b::ConjArray) = conj(LinearAlgebra.dot(b, a))
 # Only needed to resolve the ambiguities between `dot(::ConjArray, ::AbstractArray)` and
 # `dot(::AbstractArray, ::ConjArray)` above and LinearAlgebra's `dot(::AbstractMatrix, ::Diagonal)`
 # and `dot(::Diagonal, ::AbstractMatrix)`.
 function LinearAlgebra.dot(a::ConjArray{<:Any, 2}, b::LinearAlgebra.Diagonal)
-    return LinearAlgebra.dot(copy(a), b)
+    return _dot_conj(parent(a), b)
 end
 function LinearAlgebra.dot(a::LinearAlgebra.Diagonal, b::ConjArray{<:Any, 2})
-    return LinearAlgebra.dot(a, copy(b))
+    return conj(LinearAlgebra.dot(b, a))
 end
-LinearAlgebra.dot(a::ConjDenseArray, b::DenseArray) = transpose(vec(parent(a))) * vec(b)
-LinearAlgebra.dot(a::DenseArray, b::ConjDenseArray) = conj(LinearAlgebra.dot(b, a))
+
+# The unconjugated product `sum(a .* b)`, BLAS `dotu`.
+function _dot_conj(a, b)
+    size(a) == size(b) || throw(
+        DimensionMismatch(lazy"dot product arguments have sizes $(size(a)) and $(size(b))")
+    )
+    if SV.isstrided(a) && SV.isstrided(b)
+        a′, b′ = SV.StridedView(a), SV.StridedView(b)
+        if eltype(a′) == eltype(b′) && _isblasvector(a′) && _isblasvector(b′)
+            return _dot_conj_strided(a′, b′)
+        end
+    end
+    return _dot_conj_generic(a, b)
+end
+function _dot_conj_strided(
+        a::SV.StridedView{T},
+        b::SV.StridedView{T}
+    ) where {T <: LinearAlgebra.BlasReal}
+    return LinearAlgebra.BLAS.dot(a, b)
+end
+function _dot_conj_strided(
+        a::SV.StridedView{T},
+        b::SV.StridedView{T}
+    ) where {T <: LinearAlgebra.BlasComplex}
+    return LinearAlgebra.BLAS.dotu(a, b)
+end
+_dot_conj_generic(a, b) = sum(_broadcasted_flat(*, a, b))
+
+# A lazy broadcast to reduce over, since Base's multi-array `mapreduce` allocates the mapped array.
+# Flattened when possible, since Base reduces a multidimensional `Broadcasted` with Cartesian
+# indexing, which is several times slower.
+function _broadcasted_flat(f, a, b)
+    if IndexStyle(a, b) isa IndexLinear
+        a, b = vec(a), vec(b)
+    end
+    return Broadcast.instantiate(Broadcast.broadcasted(f, a, b))
+end
+
+# Whether BLAS can read `a` as one vector with a single stride. Restricted to CPU memory, since a
+# GPU array is a `DenseArray` too.
+_isblasvector(a::SV.StridedView) = false
+function _isblasvector(
+        a::SV.StridedView{
+            <:LinearAlgebra.BlasFloat, <:Any,
+            <:(@static isdefined(Core, :Memory) ? Union{Array, Memory} : Array),
+            typeof(identity),
+        }
+    )
+    next_stride = nothing
+    for (n, s) in zip(size(a), strides(a))
+        n == 1 && continue
+        isnothing(next_stride) || s == next_stride || return false
+        next_stride = n * s
+    end
+    return true
+end
 # Assumes `conj` acts elementwise on the stored data. An array type whose `conj` carries signs
 # (fermionic graded arrays) overloads this for a `ConjArray` of itself.
 function Base.mapreduce(f, op, a::ConjArray; kwargs...)
