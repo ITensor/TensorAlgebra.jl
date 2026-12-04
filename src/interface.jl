@@ -12,6 +12,15 @@ size(a) = Base.size(a)
 size(a, i::Int) = Base.size(a, i)
 
 """
+    parenttype(a)
+    parenttype(::Type)
+
+The type of `parent(a)`. Given only a type, it is inferred.
+"""
+parenttype(a) = typeof(parent(a))
+parenttype(A::Type) = Base.promote_op(parent, A)
+
+"""
     scalar(a)
 
 The single scalar held by a zero-dimensional `a`, the equivalent of `a[]`.

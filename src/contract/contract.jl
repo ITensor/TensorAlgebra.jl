@@ -171,6 +171,15 @@ function contractconjalign(
         labels2;
         kwargs...
     )
+    isconj1′, a1′ = _unwrap_conj(isconj1, a1)
+    isconj2′, a2′ = _unwrap_conj(isconj2, a2)
+    return _contractconjalign(
+        labels_dest, isconj1′, a1′, labels1, isconj2′, a2′, labels2; kwargs...
+    )
+end
+function _contractconjalign(
+        labels_dest, isconj1::Bool, a1, labels1, isconj2::Bool, a2, labels2; kwargs...
+    )
     t1 = ntuple(i -> labels1[i], Val(ndims(a1)))
     t2 = ntuple(i -> labels2[i], Val(ndims(a2)))
     contracted1 = map(in(t2), t1)
@@ -297,6 +306,21 @@ function contractpermconjalign(
         isconj2::Bool, a2, perm2_codomain, perm2_domain;
         kwargs...
     )
+    isconj1′, a1′ = _unwrap_conj(isconj1, a1)
+    isconj2′, a2′ = _unwrap_conj(isconj2, a2)
+    return _contractpermconjalign(
+        perm_dest_codomain, perm_dest_domain,
+        isconj1′, a1′, perm1_codomain, perm1_domain,
+        isconj2′, a2′, perm2_codomain, perm2_domain;
+        kwargs...
+    )
+end
+function _contractpermconjalign(
+        perm_dest_codomain, perm_dest_domain,
+        isconj1::Bool, a1, perm1_codomain, perm1_domain,
+        isconj2::Bool, a2, perm2_codomain, perm2_domain;
+        kwargs...
+    )
     return contractpermopalign(
         perm_dest_codomain, perm_dest_domain,
         conjop(isconj1), a1, perm1_codomain, perm1_domain,
@@ -346,6 +370,22 @@ end
 `op2 = isconj2 ? conj : identity`.
 """
 function contractpermconjscalealign(
+        perm_dest_codomain, perm_dest_domain,
+        isconj1::Bool, a1, perm1_codomain, perm1_domain,
+        isconj2::Bool, a2, perm2_codomain, perm2_domain,
+        α::Number;
+        kwargs...
+    )
+    isconj1′, a1′ = _unwrap_conj(isconj1, a1)
+    isconj2′, a2′ = _unwrap_conj(isconj2, a2)
+    return _contractpermconjscalealign(
+        perm_dest_codomain, perm_dest_domain,
+        isconj1′, a1′, perm1_codomain, perm1_domain,
+        isconj2′, a2′, perm2_codomain, perm2_domain,
+        α; kwargs...
+    )
+end
+function _contractpermconjscalealign(
         perm_dest_codomain, perm_dest_domain,
         isconj1::Bool, a1, perm1_codomain, perm1_domain,
         isconj2::Bool, a2, perm2_codomain, perm2_domain,
@@ -655,6 +695,19 @@ function contractconjadd!(
         α::Number, β::Number;
         kwargs...
     )
+    isconj1′, a1′ = _unwrap_conj(isconj1, a1)
+    isconj2′, a2′ = _unwrap_conj(isconj2, a2)
+    return _contractconjadd!(
+        a_dest, labels_dest, isconj1′, a1′, labels1, isconj2′, a2′, labels2, α, β; kwargs...
+    )
+end
+function _contractconjadd!(
+        a_dest, labels_dest,
+        isconj1::Bool, a1, labels1,
+        isconj2::Bool, a2, labels2,
+        α::Number, β::Number;
+        kwargs...
+    )
     t1 = ntuple(i -> labels1[i], Val(ndims(a1)))
     t2 = ntuple(i -> labels2[i], Val(ndims(a2)))
     contracted1 = map(in(t2), t1)
@@ -748,6 +801,22 @@ end
 `op2 = isconj2 ? conj : identity`.
 """
 function contractpermconjadd!(
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        isconj1::Bool, a1, perm1_codomain, perm1_domain,
+        isconj2::Bool, a2, perm2_codomain, perm2_domain,
+        α::Number, β::Number;
+        kwargs...
+    )
+    isconj1′, a1′ = _unwrap_conj(isconj1, a1)
+    isconj2′, a2′ = _unwrap_conj(isconj2, a2)
+    return _contractpermconjadd!(
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        isconj1′, a1′, perm1_codomain, perm1_domain,
+        isconj2′, a2′, perm2_codomain, perm2_domain,
+        α, β; kwargs...
+    )
+end
+function _contractpermconjadd!(
         a_dest, perm_dest_codomain, perm_dest_domain,
         isconj1::Bool, a1, perm1_codomain, perm1_domain,
         isconj2::Bool, a2, perm2_codomain, perm2_domain,
