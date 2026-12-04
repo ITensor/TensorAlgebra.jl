@@ -106,6 +106,25 @@ function _broadcasted_flat(f, a, b)
     return Broadcast.instantiate(Broadcast.broadcasted(f, a, b))
 end
 
+# Whether BLAS can read `a` as one vector with a single stride. Restricted to CPU memory, since a
+# GPU array is a `DenseArray` too.
+_isblasvector(a::SV.StridedView) = false
+function _isblasvector(
+        a::SV.StridedView{
+            <:LinearAlgebra.BlasFloat, <:Any,
+            <:(@static isdefined(Core, :Memory) ? Union{Array, Memory} : Array),
+            typeof(identity),
+        }
+    )
+    next_stride = nothing
+    for (n, s) in zip(size(a), strides(a))
+        n == 1 && continue
+        isnothing(next_stride) || s == next_stride || return false
+        next_stride = n * s
+    end
+    return true
+end
+
 # `==` and `dot` with one lazy operand assume `conj` acts elementwise on the stored data. An array
 # type whose `conj` carries signs (fermionic graded arrays) overloads them for a `ConjArray` of
 # itself.
@@ -159,24 +178,6 @@ function _dot_conj_strided(
 end
 _dot_conj_generic(a, b) = sum(_broadcasted_flat(*, a, b))
 
-# Whether BLAS can read `a` as one vector with a single stride. Restricted to CPU memory, since a
-# GPU array is a `DenseArray` too.
-_isblasvector(a::SV.StridedView) = false
-function _isblasvector(
-        a::SV.StridedView{
-            <:LinearAlgebra.BlasFloat, <:Any,
-            <:(@static isdefined(Core, :Memory) ? Union{Array, Memory} : Array),
-            typeof(identity),
-        }
-    )
-    next_stride = nothing
-    for (n, s) in zip(size(a), strides(a))
-        n == 1 && continue
-        isnothing(next_stride) || s == next_stride || return false
-        next_stride = n * s
-    end
-    return true
-end
 # Assumes `conj` acts elementwise on the stored data. An array type whose `conj` carries signs
 # (fermionic graded arrays) overloads this for a `ConjArray` of itself.
 function Base.mapreduce(f, op, a::ConjArray; kwargs...)
