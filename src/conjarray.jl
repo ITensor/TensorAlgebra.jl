@@ -47,12 +47,20 @@ function Base.similar(
     ) where {T}
     return similar(parent(a), T, ax)
 end
-# Resolves the ambiguity with Base's
-# `similar(::AbstractArray, ::Type, ::Tuple{Union{Integer, OneTo}, Vararg{Union{Integer, OneTo}}})`.
+# Resolve the ambiguities with Base's
+# `similar(::AbstractArray, ::Type, ::Tuple{Union{Integer, R}, Vararg{Union{Integer, R}}})`, which
+# Julia 1.13 and later define for both `R = OneTo` and `R = AbstractOneTo`.
 function Base.similar(
         a::ConjArray, ::Type{T}, ax::Tuple{Base.OneTo, Vararg{Base.OneTo}}
     ) where {T}
     return similar(parent(a), T, ax)
+end
+@static if isdefined(Base, :AbstractOneTo)
+    function Base.similar(
+            a::ConjArray, ::Type{T}, ax::Tuple{Base.AbstractOneTo, Vararg{Base.AbstractOneTo}}
+        ) where {T}
+        return similar(parent(a), T, ax)
+    end
 end
 
 # Materialize as the eager `conj.(a)`, so array types with their own `conj` (graded fermion signs)
