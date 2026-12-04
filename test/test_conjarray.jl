@@ -46,7 +46,7 @@ end
     e = zeros(ComplexF64, 0, 3)
     @test conjed(e) == e
     @test iszero(dot(conjed(e), e))
-    # Strided operands that BLAS can and cannot read as one vector, and mixed element types.
+    # Dense, contiguous and non-contiguous views, and mixed and non-BLAS element types.
     a2, b2 = randn(ComplexF64, 6, 4), randn(ComplexF64, 6, 4)
     for (x, y) in (
             (view(a2, :, 2:3), view(b2, :, 2:3)),
@@ -54,6 +54,7 @@ end
             (view(a2, 6:-1:1, 1), view(b2, :, 1)),
             (ComplexF32.(a2), b2),
             (real(a2), b2),
+            (big.(real(a2)), b2),
         )
         @test dot(conjed(x), y) ≈ dot(conj(x), y)
         @test dot(y, conjed(x)) ≈ dot(y, conj(x))
