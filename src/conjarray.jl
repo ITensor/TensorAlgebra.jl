@@ -136,6 +136,7 @@ end
 Base.:(==)(a::AbstractArray, b::ConjArray) = b == a
 LinearAlgebra.norm(a::ConjArray, p::Real = 2) = LinearAlgebra.norm(parent(a), p)
 Base.iszero(a::ConjArray) = iszero(parent(a))
+# `dot(conj(a), conj(b)) == dot(b, a)`, note the swapped arguments.
 function LinearAlgebra.dot(a::ConjArray, b::ConjArray)
     return LinearAlgebra.dot(parent(b), parent(a))
 end
