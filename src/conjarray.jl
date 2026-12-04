@@ -96,6 +96,16 @@ function Base.fill!(a::ConjArray, value)
     return a
 end
 
+# A lazy broadcast to reduce over, since Base's multi-array `mapreduce` allocates the mapped array.
+# Flattened when possible, since Base reduces a multidimensional `Broadcasted` with Cartesian
+# indexing, which is several times slower.
+function _broadcasted_flat(f, a, b)
+    if IndexStyle(a, b) isa IndexLinear
+        a, b = vec(a), vec(b)
+    end
+    return Broadcast.instantiate(Broadcast.broadcasted(f, a, b))
+end
+
 # `==` and `dot` with one lazy operand assume `conj` acts elementwise on the stored data. An array
 # type whose `conj` carries signs (fermionic graded arrays) overloads them for a `ConjArray` of
 # itself.
@@ -148,16 +158,6 @@ function _dot_conj_strided(
     return LinearAlgebra.BLAS.dotu(a, b)
 end
 _dot_conj_generic(a, b) = sum(_broadcasted_flat(*, a, b))
-
-# A lazy broadcast to reduce over, since Base's multi-array `mapreduce` allocates the mapped array.
-# Flattened when possible, since Base reduces a multidimensional `Broadcasted` with Cartesian
-# indexing, which is several times slower.
-function _broadcasted_flat(f, a, b)
-    if IndexStyle(a, b) isa IndexLinear
-        a, b = vec(a), vec(b)
-    end
-    return Broadcast.instantiate(Broadcast.broadcasted(f, a, b))
-end
 
 # Whether BLAS can read `a` as one vector with a single stride. Restricted to CPU memory, since a
 # GPU array is a `DenseArray` too.
