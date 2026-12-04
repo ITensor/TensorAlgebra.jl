@@ -23,7 +23,7 @@ conjed(a::ConjArray) = parent(a)
 # stored data, so they are defined only for a dense parent. For a graded array, conjugation also
 # dualizes the axes and can carry fermion signs, so the generic methods materialize the conjugate
 # instead.
-const ConjDenseArray{T, N} = ConjArray{T, N, <:DenseArray{T, N}}
+const ConjDenseArray{T, N, P <: DenseArray{T, N}} = ConjArray{T, N, P}
 
 Base.parent(a::ConjArray) = a.parent
 
