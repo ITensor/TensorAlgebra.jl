@@ -102,12 +102,7 @@ end
 Base.:(==)(a::ConjArray, b::ConjArray) = parent(a) == parent(b)
 function Base.:(==)(a::ConjArray, b::AbstractArray)
     axes(a) == axes(b) || return false
-    return mapreduce(
-        identity,
-        &,
-        _broadcasted_flat((x, y) -> conj(x) == y, parent(a), b);
-        init = true
-    )
+    return reduce(&, _broadcasted_flat((x, y) -> conj(x) == y, parent(a), b); init = true)
 end
 Base.:(==)(a::AbstractArray, b::ConjArray) = b == a
 LinearAlgebra.norm(a::ConjArray, p::Real = 2) = LinearAlgebra.norm(parent(a), p)
