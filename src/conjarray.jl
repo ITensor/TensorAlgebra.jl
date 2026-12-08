@@ -116,15 +116,20 @@ end
 # `==` with a lazy wrapper compares through the wrappers' broadcasts, so it follows the same
 # unwrapping rules and never indexes a wrapper. An array type whose `conj` carries signs (fermionic
 # graded arrays) overloads `==` and `dot` for a `ConjArray` of itself.
-const LazyWrapper = Union{ConjArray, PermutedDimsArray}
 function _equals(a, b)
     axes(a) == axes(b) || return false
     return reduce(&, _broadcasted_flat(==, a, b); init = true)
 end
-Base.:(==)(a::LazyWrapper, b::AbstractArray) = _equals(a, b)
-Base.:(==)(a::AbstractArray, b::LazyWrapper) = _equals(a, b)
-Base.:(==)(a::LazyWrapper, b::LazyWrapper) = _equals(a, b)
-Base.:(==)(a::ConjArray, b::ConjArray) = parent(a) == parent(b)
+_equals(a::ConjArray, b::ConjArray) = parent(a) == parent(b)
+for T in (:ConjArray, :PermutedDimsArray)
+    @eval begin
+        Base.:(==)(a::$T, b::AbstractArray) = _equals(a, b)
+        Base.:(==)(a::AbstractArray, b::$T) = _equals(a, b)
+    end
+    for S in (:ConjArray, :PermutedDimsArray)
+        @eval Base.:(==)(a::$T, b::$S) = _equals(a, b)
+    end
+end
 # Base's `PermutedDimsArray` would index the `ConjArray`, so the conjugate moves outside it.
 function base_permuteddims(
         a::PermutedDimsArray{<:Any, <:Any, <:ConjArray{<:Any, <:Any, <:AbstractArray}}

@@ -245,19 +245,36 @@ function _conjadd!(dest::AbstractArray, isconj::Bool, src::AbstractArray, α, β
     return dest
 end
 
-_permuteddims_perm(::Base.PermutedDimsArray{<:Any, <:Any, perm}) where {perm} = perm
-_permuteddims_perm(a::Union{PermutedDimsArray, PermutedDims}) = a.perm
-
-function bipermutedimsopadd!(
-        dest, op, src::Union{PermutedDimsArray, Base.PermutedDimsArray, PermutedDims},
-        perm_codomain, perm_domain,
-        α::Number, β::Number
+# Absorbs the lazy permutation `perm` of `src` into the permutations of the call.
+function bipermutedimsopadd_permuted!(
+        dest, op, src, perm, perm_codomain, perm_domain, α::Number, β::Number
     )
-    w = _permuteddims_perm(src)
     return bipermutedimsconjadd!(
-        dest, isopconj(op), parent(src),
-        map(j -> w[j], perm_codomain), map(j -> w[j], perm_domain),
+        dest, isopconj(op), src,
+        map(j -> perm[j], perm_codomain), map(j -> perm[j], perm_domain),
         α, β
+    )
+end
+function bipermutedimsopadd!(
+        dest, op, src::PermutedDimsArray, perm_codomain, perm_domain, α::Number, β::Number
+    )
+    return bipermutedimsopadd_permuted!(
+        dest, op, parent(src), src.perm, perm_codomain, perm_domain, α, β
+    )
+end
+function bipermutedimsopadd!(
+        dest, op, src::PermutedDims, perm_codomain, perm_domain, α::Number, β::Number
+    )
+    return bipermutedimsopadd_permuted!(
+        dest, op, parent(src), src.perm, perm_codomain, perm_domain, α, β
+    )
+end
+function bipermutedimsopadd!(
+        dest, op, src::Base.PermutedDimsArray{<:Any, <:Any, perm},
+        perm_codomain, perm_domain, α::Number, β::Number
+    ) where {perm}
+    return bipermutedimsopadd_permuted!(
+        dest, op, parent(src), perm, perm_codomain, perm_domain, α, β
     )
 end
 
