@@ -36,7 +36,6 @@ Base.invperm(bt::BiTuple{N1}) where {N1} = BiTuple(invperm(Tuple(bt)), Val(N1))
 # Only single-argument `map` preserves the split, since with several operands the split to keep
 # would be ambiguous.
 Base.map(f, bt::BiTuple) = BiTuple(map(f, bt.t1), map(f, bt.t2))
-bipartition_axes(bt::BiTuple, split...) = bipartition_axes(Tuple(bt), split...)
 bipartition(bt::BiTuple, length1::Val) = bipartition(Tuple(bt), length1)
 function bipartition(bt::BiTuple, group1::Tuple, group2::Tuple)
     return bipartition(Tuple(bt), group1, group2)
