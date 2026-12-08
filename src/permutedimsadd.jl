@@ -69,14 +69,12 @@ parent.
 struct PermutedDimsArray{T, N, P} <: AbstractArray{T, N}
     parent::P
     perm::NTuple{N, Int}
-    iperm::NTuple{N, Int}
     function PermutedDimsArray(parent, perm)
         N = ndims(parent)
         (length(perm) == N && isperm(perm)) || throw(
             ArgumentError("$perm is not a valid permutation of dimensions 1:$N")
         )
-        perm′ = NTuple{N, Int}(perm)
-        return new{eltype(parent), N, typeof(parent)}(parent, perm′, invperm(perm′))
+        return new{eltype(parent), N, typeof(parent)}(parent, NTuple{N, Int}(perm))
     end
 end
 
