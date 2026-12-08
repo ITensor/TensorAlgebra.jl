@@ -121,14 +121,13 @@ end
 # `PermutedDimsArray` of the parent instead, which array packages (including GPU ones) already
 # reduce and broadcast with their own kernels. Building it from a run-time permutation
 # is one dynamic dispatch per call.
-const ArrayPermutedDimsArray = PermutedDimsArray{<:Any, <:Any, <:AbstractArray}
-base_permuteddims(a::ArrayPermutedDimsArray) = Base.PermutedDimsArray(parent(a), a.perm)
-
-function Base.mapreduce(f, op, a::ArrayPermutedDimsArray; kwargs...)
-    return mapreduce(f, op, base_permuteddims(a); kwargs...)
+function Base.mapreduce(
+        f, op, a::PermutedDimsArray{<:Any, <:Any, <:AbstractArray}; kwargs...
+    )
+    return mapreduce(f, op, Base.PermutedDimsArray(parent(a), a.perm); kwargs...)
 end
-function Base.Broadcast.broadcastable(a::ArrayPermutedDimsArray)
-    return Base.Broadcast.broadcastable(base_permuteddims(a))
+function Base.Broadcast.broadcastable(a::PermutedDimsArray{<:Any, <:Any, <:AbstractArray})
+    return Base.PermutedDimsArray(parent(a), a.perm)
 end
 
 # A non-array parent (a `TensorMap`) broadcasts in its own style, which absorbs this wrapper
