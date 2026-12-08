@@ -387,13 +387,6 @@ undoing [`matricize`](@ref) with the dimensions in order.
 """
 function unmatricize end
 
-# Like `bipartition`, but with the domain axes un-dualized by `conj`, as `unmatricize` and
-# `similar_map` take them.
-function bipartition_axes(t::Tuple, split...)
-    axes_codomain, axes_domain = bipartition(t, split...)
-    return axes_codomain, conj.(axes_domain)
-end
-
 """
     unmatricizeadd!(a_dest, m, perm_codomain, perm_domain, α, β) -> a_dest
 
@@ -408,8 +401,8 @@ function unmatricizeadd!(
     biperm_src = BiTuple(perm_codomain, perm_domain)
     ndims(a_dest) == length(biperm_src) ||
         throw(ArgumentError("destination does not match permutation"))
-    axes_codomain, axes_domain = bipartition_axes(axes(a_dest), biperm_src)
-    a_perm = unmatricize(m, axes_codomain, axes_domain)
+    axes_codomain, axes_domain = bipartition(axes(a_dest), biperm_src)
+    a_perm = unmatricize(m, axes_codomain, conj.(axes_domain))
     biperm_dest = BiTuple(Tuple(invperm(biperm_src)), Val(length_codomain(biperm_src)))
     return bipermutedimsconjadd!(
         a_dest,
