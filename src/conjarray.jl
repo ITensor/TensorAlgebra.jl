@@ -26,9 +26,7 @@ Base.parent(a::ConjArray) = a.parent
 Base.axes(a::ConjArray) = map(conj, axes(parent(a)))
 Base.size(a::ConjArray) = size(parent(a))
 # Lets `_broadcasted_flat` flatten a `ConjArray` into a conjugate of the flattened parent.
-function Base.IndexStyle(::Type{<:ConjArray{<:Any, <:Any, P}}) where {P <: AbstractArray}
-    return IndexStyle(P)
-end
+Base.IndexStyle(::Type{<:ConjArray{<:Any, <:Any, P}}) where {P} = IndexStyle(P)
 Base.vec(a::ConjArray) = conjed(vec(parent(a)))
 
 function Base.getindex(a::ConjArray, I::Int...)
@@ -129,26 +127,6 @@ for T in (:ConjArray, :PermutedDimsArray)
     for S in (:ConjArray, :PermutedDimsArray)
         @eval Base.:(==)(a::$T, b::$S) = _equals(a, b)
     end
-end
-# Base's `PermutedDimsArray` of a `ConjArray` would be indexed element by element, so for a
-# reduction or broadcast the conjugate moves outside it.
-function Base.mapreduce(
-        f, op, a::PermutedDimsArray{<:Any, <:Any, <:ConjArray{<:Any, <:Any, <:AbstractArray}};
-        kwargs...
-    )
-    return mapreduce(
-        f,
-        op,
-        conjed(Base.PermutedDimsArray(parent(parent(a)), a.perm));
-        kwargs...
-    )
-end
-function Base.Broadcast.broadcastable(
-        a::PermutedDimsArray{<:Any, <:Any, <:ConjArray{<:Any, <:Any, <:AbstractArray}}
-    )
-    return Base.Broadcast.broadcastable(
-        conjed(Base.PermutedDimsArray(parent(parent(a)), a.perm))
-    )
 end
 LinearAlgebra.norm(a::ConjArray, p::Real = 2) = LinearAlgebra.norm(parent(a), p)
 Base.iszero(a::ConjArray) = iszero(parent(a))

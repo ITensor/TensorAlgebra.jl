@@ -324,6 +324,13 @@ using Test: @test, @test_throws, @testset
         dest = similar(tp)
         TensorAlgebra.bipermutedimsopadd!(dest, identity, p, (1, 2), (3,), true, false)
         @test dest ≈ tp
+
+        # A lazy conjugate inside the permutation is absorbed too, with dualized spaces.
+        cp = TensorAlgebra.conjed(p)
+        @test parent(cp) isa TensorAlgebra.ConjArray
+        rc = copy(broadcasted(*, 2, cp))
+        @test rc isa TensorMap
+        @test convert(Array, rc) ≈ 2 * conj(convert(Array, tp))
     end
 
     @testset "data / datatype (storage vector)" begin

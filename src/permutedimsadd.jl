@@ -117,17 +117,28 @@ function Base.copyto!(dest::AbstractArray, src::PermutedDimsArray)
     return permutedims!(dest, parent(src), src.perm)
 end
 
-# For an array parent, the operations Base would run by scalar indexing go through Base's
-# `PermutedDimsArray` of the parent instead, which array packages (including GPU ones) already
-# reduce and broadcast with their own kernels. Building it from a run-time permutation
-# is one dynamic dispatch per call.
+# Generic operations (broadcasting, reductions, `==`) run on `broadcastable`, which permutes the
+# parent's elementwise form: an array through Base's `PermutedDimsArray`, which array packages
+# (including GPU ones) broadcast and reduce with their own kernels, a lazy elementwise expression
+# (such as that of a `ConjArray`) argument by argument, and any other operand (a `TensorMap`) by
+# keeping this wrapper for its own broadcast style to absorb. Base's `PermutedDimsArray` carries
+# the permutation in its type, so these paths compile once per permutation.
+permuted_broadcastable(a::AbstractArray, perm) = Base.PermutedDimsArray(a, perm)
+function permuted_broadcastable(bc::Base.Broadcast.Broadcasted, perm)
+    args = map(arg -> permuted_broadcastable(arg, perm), bc.args)
+    return Base.Broadcast.broadcasted(bc.f, args...)
+end
+permuted_broadcastable(a, perm) = PermutedDimsArray(a, perm)
+
+function Base.Broadcast.broadcastable(a::PermutedDimsArray)
+    return permuted_broadcastable(Base.Broadcast.broadcastable(parent(a)), a.perm)
+end
+# For a non-array parent `broadcastable` gives back this wrapper, so this would call itself.
 function Base.mapreduce(
         f, op, a::PermutedDimsArray{<:Any, <:Any, <:AbstractArray}; kwargs...
     )
-    return mapreduce(f, op, Base.PermutedDimsArray(parent(a), a.perm); kwargs...)
-end
-function Base.Broadcast.broadcastable(a::PermutedDimsArray{<:Any, <:Any, <:AbstractArray})
-    return Base.PermutedDimsArray(parent(a), a.perm)
+    bc = Base.Broadcast.instantiate(Base.Broadcast.broadcastable(a))
+    return mapreduce(f, op, bc; kwargs...)
 end
 
 # A non-array parent (a `TensorMap`) broadcasts in its own style, which absorbs this wrapper
@@ -146,11 +157,8 @@ function Base.show(io::IO, mime::MIME"text/plain", a::PermutedDimsArray)
     return show(io, mime, copy(a))
 end
 
-# StridedViews' fallback `isstrided(::AbstractArray) = false` covers a non-array parent.
-function SV.isstrided(a::PermutedDimsArray{<:Any, <:Any, <:AbstractArray})
-    return SV.isstrided(parent(a))
-end
-function SV.StridedView(a::PermutedDimsArray{<:Any, <:Any, <:AbstractArray})
+SV.isstrided(a::PermutedDimsArray) = SV.isstrided(parent(a))
+function SV.StridedView(a::PermutedDimsArray)
     return Base.permutedims(SV.StridedView(parent(a)), a.perm)
 end
 

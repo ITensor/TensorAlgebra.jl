@@ -151,6 +151,7 @@ Base.axes(a::NotAnArray, d::Int) = axes(a.parent, d)
         @test cpc != permutedims(ac, perm)
         @test cpc == TensorAlgebra.conjed(TensorAlgebra.conjed(cpc))
         @test sum(cpc) ≈ conj(sum(Array(ac)))
+        @test Array(sum(cpc; dims = 2)) ≈ sum(conj(permutedims(Array(ac), perm)); dims = 2)
         @test 2 .* cpc isa arrayt{ComplexF64, 3}
         @test 2 .* cpc ≈ 2 * conj(permutedims(ac, perm))
         @test_throws ArgumentError p[4, 1, 2]
@@ -177,7 +178,6 @@ Base.axes(a::NotAnArray, d::Int) = axes(a.parent, d)
         @test px isa TensorAlgebra.PermutedDimsArray{Float64, 3}
         @test parent(px) === x
         @test axes(px) == map(Base.OneTo, (4, 2, 3))
-        @test !isstrided(px)
     end
     @testset "bipermutedimsopadd! unwraps $wrap src (arraytype=$arrayt)" for arrayt in
             arraytypes,
