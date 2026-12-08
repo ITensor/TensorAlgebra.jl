@@ -25,6 +25,11 @@ Base.parent(a::ConjArray) = a.parent
 
 Base.axes(a::ConjArray) = map(conj, axes(parent(a)))
 Base.size(a::ConjArray) = size(parent(a))
+# Lets `_broadcasted_flat` flatten a `ConjArray` into a conjugate of the flattened parent.
+function Base.IndexStyle(::Type{<:ConjArray{<:Any, <:Any, P}}) where {P <: AbstractArray}
+    return IndexStyle(P)
+end
+Base.vec(a::ConjArray) = conjed(vec(parent(a)))
 
 function Base.getindex(a::ConjArray, I::Int...)
     return throw(

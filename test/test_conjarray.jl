@@ -19,6 +19,12 @@ include("setup.jl")
     @test axes(c) == axes(a)
     @test copy(c) == conj(a)
     @test conj(c) === a
+    @test IndexStyle(c) == IndexStyle(a)
+    @test vec(c) isa ConjArray
+    @test parent(vec(c)) == vec(a)
+    @test vec(c) == conj(vec(a))
+    @test c == conj(a)
+    @test c != a
 end
 
 @testset "ConjArray goes through its parent instead of indexing (arraytype=$arrayt)" for arrayt in
