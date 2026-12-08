@@ -133,12 +133,22 @@ permuted_broadcastable(a, perm) = PermutedDimsArray(a, perm)
 function Base.Broadcast.broadcastable(a::PermutedDimsArray)
     return permuted_broadcastable(Base.Broadcast.broadcastable(parent(a)), a.perm)
 end
+# Base reduces a lazy broadcast along `dims` only for a few operations, so an elementwise
+# expression of one argument is folded into `f` and the argument is reduced instead.
+function mapreduce_broadcastable(
+        f, op, bc::Base.Broadcast.Broadcasted{<:Any, <:Any, <:Any, <:Tuple{Any}}; kwargs...
+    )
+    return mapreduce_broadcastable(f ∘ bc.f, op, only(bc.args); kwargs...)
+end
+function mapreduce_broadcastable(f, op, a; kwargs...)
+    return mapreduce(f, op, Base.Broadcast.instantiate(a); kwargs...)
+end
+
 # For a non-array parent `broadcastable` gives back this wrapper, so this would call itself.
 function Base.mapreduce(
         f, op, a::PermutedDimsArray{<:Any, <:Any, <:AbstractArray}; kwargs...
     )
-    bc = Base.Broadcast.instantiate(Base.Broadcast.broadcastable(a))
-    return mapreduce(f, op, bc; kwargs...)
+    return mapreduce_broadcastable(f, op, Base.Broadcast.broadcastable(a); kwargs...)
 end
 
 # A non-array parent (a `TensorMap`) broadcasts in its own style, which absorbs this wrapper
