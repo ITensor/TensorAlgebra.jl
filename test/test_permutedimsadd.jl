@@ -1,8 +1,9 @@
 using Adapt: adapt
+using StridedViews: StridedView, isstrided
 using TensorAlgebra: TensorAlgebra, ConjBroadcasted, PermutedDims, add!, bipermutedimsadd!,
     bipermutedimsop, bipermutedimsop!, bipermutedimsopadd!, permuteddims, permutedimsadd!,
     permutedimsop, permutedimsop!, permutedimsopadd!, scaleadd!
-using Test: @test, @testset
+using Test: @test, @test_throws, @testset
 
 include("setup.jl")
 
@@ -10,6 +11,9 @@ include("setup.jl")
 struct NotAnArray{P}
     parent::P
 end
+Base.ndims(a::NotAnArray) = ndims(a.parent)
+Base.eltype(a::NotAnArray) = eltype(a.parent)
+Base.axes(a::NotAnArray, d::Int) = axes(a.parent, d)
 
 @testset "[permutedims]add!" begin
     @testset "scaleadd!(b, a, α, β) (arraytype=$arrayt)" for arrayt in arraytypes
@@ -85,13 +89,81 @@ end
         @test p isa PermutedDims
         @test parent(p) === x
     end
-    @testset "bipermutedimsopadd! unwraps PermutedDims src (arraytype=$arrayt)" for arrayt in
-        arraytypes
+    @testset "TensorAlgebra.PermutedDimsArray (arraytype=$arrayt)" for arrayt in arraytypes
+        dev = adapt(arrayt)
+        a = dev(randn(2, 3, 4))
+        perm = (3, 1, 2)
+        p = TensorAlgebra.PermutedDimsArray(a, perm)
+        @test p isa AbstractArray{Float64, 3}
+        @test parent(p) === a
+        @test size(p) == (4, 2, 3)
+        @test axes(p) == map(Base.OneTo, (4, 2, 3))
+        @test similar(p) isa arrayt{Float64, 3}
+        @test size(similar(p)) == size(p)
+        @test copy(p) isa arrayt{Float64, 3}
+        @test copy(p) == permutedims(a, perm)
+        dest = dev(zeros(4, 2, 3))
+        @test copyto!(dest, p) === dest
+        @test dest == permutedims(a, perm)
+        @test 2 .* p .+ p isa arrayt{Float64, 3}
+        @test 2 .* p .+ p ≈ 3 * permutedims(a, perm)
+        @test_throws ArgumentError TensorAlgebra.PermutedDimsArray(a, (1, 1, 2))
+        @test_throws ArgumentError TensorAlgebra.PermutedDimsArray(a, (2, 1))
+        # Comparisons and reductions go through the parent, as kernels on a GPU parent.
+        @test p == permutedims(a, perm)
+        @test permutedims(a, perm) == p
+        @test p == TensorAlgebra.PermutedDimsArray(permutedims(a, (2, 1, 3)), (3, 2, 1))
+        @test p != 2 .* permutedims(a, perm)
+        @test p != a
+        @test sum(p) ≈ sum(Array(a))
+        @test maximum(p) == maximum(Array(a))
+        @test mapreduce(abs2, +, p) ≈ sum(abs2, Array(a))
+        @test Array(sum(p; dims = 2)) ≈ sum(permutedims(Array(a), perm); dims = 2)
+        @test adapt(Array, p) isa
+            TensorAlgebra.PermutedDimsArray{Float64, 3, Array{Float64, 3}}
+        @test adapt(Array, p) == permutedims(Array(a), perm)
+        @test TensorAlgebra.conjed(conj(permutedims(a, perm))) == p
+        @test p == TensorAlgebra.conjed(conj(permutedims(a, perm)))
+        # `conj` is eager, as for any array, and `conjed` is the lazy form.
+        ac = dev(randn(ComplexF64, 2, 3, 4))
+        pc = TensorAlgebra.PermutedDimsArray(ac, perm)
+        @test conj(pc) isa arrayt{ComplexF64, 3}
+        @test conj(pc) == conj(permutedims(ac, perm))
+        @test conj(p) === p
+        @test_throws ArgumentError p[4, 1, 2]
+        @test_throws ArgumentError p[4, 1, 2] = 7
+        @test collect(p) == permutedims(Array(a), perm)
+        @test Array(p) isa Array{Float64, 3}
+        @test Array(p) == permutedims(Array(a), perm)
+        @test startswith(
+            sprint(show, MIME"text/plain"(), p),
+            "lazily permuted by (3, 1, 2) "
+        )
+        if arrayt === Array
+            # A reduction visits the elements in the view's order, so it is correct for an
+            # operation that is not commutative.
+            @test mapreduce(x -> [x], vcat, p) == vec(permutedims(a, perm))
+            @test isstrided(p)
+            @test StridedView(p) == permutedims(a, perm)
+            @test sprint(show, p) ==
+                "TensorAlgebra.PermutedDimsArray($(sprint(show, a)), (3, 1, 2))"
+        end
+        # Any operand with `ndims`, `eltype` and `axes` can be wrapped.
+        x = NotAnArray(Array(a))
+        px = TensorAlgebra.PermutedDimsArray(x, perm)
+        @test px isa TensorAlgebra.PermutedDimsArray{Float64, 3}
+        @test parent(px) === x
+        @test axes(px) == map(Base.OneTo, (4, 2, 3))
+        @test !isstrided(px)
+    end
+    @testset "bipermutedimsopadd! unwraps $wrap src (arraytype=$arrayt)" for arrayt in
+            arraytypes,
+            wrap in (PermutedDims, TensorAlgebra.PermutedDimsArray)
 
         dev = adapt(arrayt)
         parent = dev(randn(2, 3, 4, 5))
         w = (3, 1, 4, 2)
-        src = PermutedDims(parent, w)
+        src = wrap(parent, w)
         for (pc, pd) in (((1, 2, 3, 4), ()), ((2, 4), (1, 3)), ((3, 1), (2, 4)))
             perm = (pc..., pd...)
             ref = permutedims(permutedims(parent, w), perm)

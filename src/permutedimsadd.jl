@@ -28,7 +28,7 @@ end
 Lazy `permutedims`. For an `AbstractArray` this is a `Base.PermutedDimsArray` view, and for any
 other operand it is a [`PermutedDims`](@ref) wrapper.
 """
-permuteddims(a::AbstractArray, perm) = PermutedDimsArray(a, perm)
+permuteddims(a::AbstractArray, perm) = Base.PermutedDimsArray(a, perm)
 permuteddims(a, perm) = PermutedDims(a, perm)
 
 """
@@ -53,6 +53,106 @@ Base.eltype(a::PermutedDims) = eltype(parent(a))
 Base.Broadcast.broadcastable(a::PermutedDims) = a
 function Base.Broadcast.BroadcastStyle(::Type{<:PermutedDims{P}}) where {P}
     return Base.Broadcast.BroadcastStyle(P)
+end
+
+"""
+    PermutedDimsArray(parent, perm)
+
+Lazy view of `parent` with its dimensions permuted by `perm`. Unlike `Base.PermutedDimsArray`,
+`perm` is stored in a field rather than a type parameter, so it constructs cheaply from a
+run-time permutation and compiles once per parent type. `parent` can be any operand with
+`TensorAlgebra.ndims`, `TensorAlgebra.axes` and `eltype`, not only an `AbstractArray` (for example
+a `TensorMap`). Scalar indexing is disallowed, so copies, reductions and broadcasts go through the
+parent.
+"""
+struct PermutedDimsArray{T, N, P} <: AbstractArray{T, N}
+    parent::P
+    perm::NTuple{N, Int}
+    iperm::NTuple{N, Int}
+    function PermutedDimsArray(parent, perm)
+        N = ndims(parent)
+        (length(perm) == N && isperm(perm)) || throw(
+            ArgumentError("$perm is not a valid permutation of dimensions 1:$N")
+        )
+        perm′ = NTuple{N, Int}(perm)
+        return new{eltype(parent), N, typeof(parent)}(parent, perm′, invperm(perm′))
+    end
+end
+
+Base.parent(a::PermutedDimsArray) = a.parent
+
+Base.axes(a::PermutedDimsArray) = map(d -> axes(parent(a), d), a.perm)
+Base.size(a::PermutedDimsArray) = map(length, axes(a))
+
+function Base.getindex(a::PermutedDimsArray, I::Int...)
+    return throw(
+        ArgumentError(
+            "scalar indexing of a lazy `PermutedDimsArray` is disallowed, materialize it with `copy` first"
+        )
+    )
+end
+function Base.setindex!(a::PermutedDimsArray, value, I::Int...)
+    return throw(
+        ArgumentError(
+            "scalar indexing of a lazy `PermutedDimsArray` is disallowed, write the whole array with `copyto!`"
+        )
+    )
+end
+
+function Base.similar(a::PermutedDimsArray, ::Type{T}, dims::Dims) where {T}
+    return similar(parent(a), T, dims)
+end
+
+Base.copy(a::PermutedDimsArray) = permutedims(parent(a), a.perm)
+# Materialize first, so a GPU parent is permuted on the device before moving to the CPU.
+function Base.Array{T, N}(a::PermutedDimsArray{<:Any, N}) where {T, N}
+    return convert(Array{T, N}, copy(a))
+end
+# Base `collect` iterates elements, which scalar indexing disallows.
+Base.collect(a::PermutedDimsArray) = Array(a)
+function Base.copyto!(dest::AbstractArray, src::PermutedDimsArray)
+    return permutedims!(dest, parent(src), src.perm)
+end
+
+# For an array parent, the operations Base would run by scalar indexing go through Base's
+# `PermutedDimsArray` of the parent instead, which array packages (including GPU ones) already
+# reduce, compare and broadcast with their own kernels. Building it from a run-time permutation
+# is one dynamic dispatch per call.
+const ArrayPermutedDimsArray = PermutedDimsArray{<:Any, <:Any, <:AbstractArray}
+base_permuteddims(a::ArrayPermutedDimsArray) = Base.PermutedDimsArray(parent(a), a.perm)
+
+function Base.mapreduce(f, op, a::ArrayPermutedDimsArray; kwargs...)
+    return mapreduce(f, op, base_permuteddims(a); kwargs...)
+end
+Base.:(==)(a::ArrayPermutedDimsArray, b::AbstractArray) = base_permuteddims(a) == b
+Base.:(==)(a::AbstractArray, b::ArrayPermutedDimsArray) = a == base_permuteddims(b)
+function Base.:(==)(a::ArrayPermutedDimsArray, b::ArrayPermutedDimsArray)
+    return base_permuteddims(a) == base_permuteddims(b)
+end
+Base.Broadcast.broadcastable(a::ArrayPermutedDimsArray) = base_permuteddims(a)
+
+# A non-array parent (a `TensorMap`) broadcasts in its own style, which absorbs this wrapper
+# into a permute rather than indexing it.
+function Base.Broadcast.BroadcastStyle(
+        ::Type{<:PermutedDimsArray{<:Any, <:Any, P}}
+    ) where {P}
+    return Base.Broadcast.BroadcastStyle(P)
+end
+
+function Base.show(io::IO, a::PermutedDimsArray)
+    return print(io, "TensorAlgebra.PermutedDimsArray(", parent(a), ", ", a.perm, ")")
+end
+function Base.show(io::IO, mime::MIME"text/plain", a::PermutedDimsArray)
+    print(io, "lazily permuted by ", a.perm, " ")
+    return show(io, mime, copy(a))
+end
+
+# StridedViews' fallback `isstrided(::AbstractArray) = false` covers a non-array parent.
+function SV.isstrided(a::PermutedDimsArray{<:Any, <:Any, <:AbstractArray})
+    return SV.isstrided(parent(a))
+end
+function SV.StridedView(a::PermutedDimsArray{<:Any, <:Any, <:AbstractArray})
+    return Base.permutedims(SV.StridedView(parent(a)), a.perm)
 end
 
 # ---------------------------------------------------------------------------- #
@@ -145,11 +245,11 @@ function _conjadd!(dest::AbstractArray, isconj::Bool, src::AbstractArray, α, β
     return dest
 end
 
-_permuteddims_perm(::PermutedDimsArray{<:Any, <:Any, perm}) where {perm} = perm
-_permuteddims_perm(a::PermutedDims) = a.perm
+_permuteddims_perm(::Base.PermutedDimsArray{<:Any, <:Any, perm}) where {perm} = perm
+_permuteddims_perm(a::Union{PermutedDimsArray, PermutedDims}) = a.perm
 
 function bipermutedimsopadd!(
-        dest, op, src::Union{PermutedDimsArray, PermutedDims},
+        dest, op, src::Union{PermutedDimsArray, Base.PermutedDimsArray, PermutedDims},
         perm_codomain, perm_domain,
         α::Number, β::Number
     )

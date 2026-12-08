@@ -115,6 +115,11 @@ function Base.:(==)(a::ConjArray, b::AbstractArray)
     return reduce(&, _broadcasted_flat((x, y) -> conj(x) == y, parent(a), b); init = true)
 end
 Base.:(==)(a::AbstractArray, b::ConjArray) = b == a
+# Only needed to resolve the ambiguities with the `PermutedDimsArray` methods.
+function Base.:(==)(a::ConjArray, b::ArrayPermutedDimsArray)
+    return a == base_permuteddims(b)
+end
+Base.:(==)(a::ArrayPermutedDimsArray, b::ConjArray) = b == a
 LinearAlgebra.norm(a::ConjArray, p::Real = 2) = LinearAlgebra.norm(parent(a), p)
 Base.iszero(a::ConjArray) = iszero(parent(a))
 # `dot(conj(a), conj(b)) == dot(b, a)`, note the swapped arguments.
