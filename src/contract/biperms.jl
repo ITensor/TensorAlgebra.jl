@@ -1,15 +1,5 @@
 import TupleTools
 
-# `a ∖ b` as a `Vector`, preserving the order of `a`. A linear scan is faster than `Base.setdiff`
-# for the small collections here.
-function smallsetdiff(a, b)
-    r = Vector{eltype(a)}(undef, 0)
-    for x in a
-        x ∉ b && push!(r, x)
-    end
-    return r
-end
-
 # Position of each element of `x` in `y`, as a tuple. Linear scan, no hashing
 # (`Base.indexin` builds a `Dict`), for the small collections here.
 tuple_indexin(x::Tuple, y) = map(v -> findfirst(==(v), y), x)

@@ -1,13 +1,14 @@
-using TensorAlgebra: contract, labels_to_biperms, smallsetdiff, tuple_indexin
+using TensorAlgebra: contract, contract_labels, labels_to_biperms, tuple_indexin
 using Test: @test, @test_throws, @testset
 
-@testset "smallsetdiff" begin
-    # Order-preserving, returning a `Vector`.
-    @test smallsetdiff((:i, :j, :k), (:k, :i)) == [:j]
-    @test smallsetdiff([:i, :j, :k], [:k, :i]) == [:j]
-    # Disjoint and empty cases.
-    @test smallsetdiff((:i, :j), ()) == [:i, :j]
-    @test smallsetdiff((:i, :j), (:i, :j)) == []
+@testset "contract_labels" begin
+    # The uncontracted labels of each operand in order, as a `Vector`.
+    @test contract_labels((:i, :j, :k), (:k, :l, :i)) == [:j, :l]
+    @test contract_labels([:i, :j, :k], [:k, :i]) == [:j]
+    @test contract_labels((:i, :j), ()) == [:i, :j]
+    @test contract_labels((:i, :j), (:j, :i)) == Symbol[]
+    @test contract_labels((1, 2), (2.0, 3.0)) == [1.0, 3.0]
+    @test contract_labels((1, 2), (2.0, 3.0)) isa Vector{Float64}
 end
 
 @testset "tuple_indexin" begin
