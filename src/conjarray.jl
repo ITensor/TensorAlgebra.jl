@@ -108,20 +108,18 @@ function _broadcasted_flat(f, a, b)
     return Broadcast.instantiate(Broadcast.broadcasted(f, a, b))
 end
 
-# `==` and `dot` with one lazy operand assume `conj` acts elementwise on the stored data. An array
-# type whose `conj` carries signs (fermionic graded arrays) overloads them for a `ConjArray` of
-# itself.
-Base.:(==)(a::ConjArray, b::ConjArray) = parent(a) == parent(b)
-function Base.:(==)(a::ConjArray, b::AbstractArray)
+# `==` with a lazy wrapper compares through the wrappers' broadcasts, so it follows the same
+# unwrapping rules and never indexes a wrapper. An array type whose `conj` carries signs (fermionic
+# graded arrays) overloads `==` and `dot` for a `ConjArray` of itself.
+const LazyWrapper = Union{ConjArray, PermutedDimsArray}
+function _equals(a, b)
     axes(a) == axes(b) || return false
-    return reduce(&, _broadcasted_flat((x, y) -> conj(x) == y, parent(a), b); init = true)
+    return reduce(&, _broadcasted_flat(==, a, b); init = true)
 end
-Base.:(==)(a::AbstractArray, b::ConjArray) = b == a
-# Only needed to resolve the ambiguities with the `PermutedDimsArray` methods.
-function Base.:(==)(a::ConjArray, b::ArrayPermutedDimsArray)
-    return a == base_permuteddims(b)
-end
-Base.:(==)(a::ArrayPermutedDimsArray, b::ConjArray) = b == a
+Base.:(==)(a::LazyWrapper, b::AbstractArray) = _equals(a, b)
+Base.:(==)(a::AbstractArray, b::LazyWrapper) = _equals(a, b)
+Base.:(==)(a::LazyWrapper, b::LazyWrapper) = _equals(a, b)
+Base.:(==)(a::ConjArray, b::ConjArray) = parent(a) == parent(b)
 # Base's `PermutedDimsArray` would index the `ConjArray`, so the conjugate moves outside it.
 function base_permuteddims(
         a::PermutedDimsArray{<:Any, <:Any, <:ConjArray{<:Any, <:Any, <:AbstractArray}}

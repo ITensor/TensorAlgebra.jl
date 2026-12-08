@@ -119,18 +119,13 @@ end
 
 # For an array parent, the operations Base would run by scalar indexing go through Base's
 # `PermutedDimsArray` of the parent instead, which array packages (including GPU ones) already
-# reduce, compare and broadcast with their own kernels. Building it from a run-time permutation
+# reduce and broadcast with their own kernels. Building it from a run-time permutation
 # is one dynamic dispatch per call.
 const ArrayPermutedDimsArray = PermutedDimsArray{<:Any, <:Any, <:AbstractArray}
 base_permuteddims(a::ArrayPermutedDimsArray) = Base.PermutedDimsArray(parent(a), a.perm)
 
 function Base.mapreduce(f, op, a::ArrayPermutedDimsArray; kwargs...)
     return mapreduce(f, op, base_permuteddims(a); kwargs...)
-end
-Base.:(==)(a::ArrayPermutedDimsArray, b::AbstractArray) = base_permuteddims(a) == b
-Base.:(==)(a::AbstractArray, b::ArrayPermutedDimsArray) = a == base_permuteddims(b)
-function Base.:(==)(a::ArrayPermutedDimsArray, b::ArrayPermutedDimsArray)
-    return base_permuteddims(a) == base_permuteddims(b)
 end
 function Base.Broadcast.broadcastable(a::ArrayPermutedDimsArray)
     return Base.Broadcast.broadcastable(base_permuteddims(a))
