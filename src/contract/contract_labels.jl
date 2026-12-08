@@ -1,18 +1,7 @@
 function contract_labels(a1::AbstractArray, labels1, a2::AbstractArray, labels2)
     return contract_labels(labels1, labels2)
 end
-# The labels of either operand missing from the other, in order. A linear scan is faster than
-# `Base.setdiff` for the small collections here.
-function contract_labels(labels1, labels2)
-    r = Vector{promote_type(eltype(labels1), eltype(labels2))}()
-    for x in labels1
-        x ∉ labels2 && push!(r, x)
-    end
-    for x in labels2
-        x ∉ labels1 && push!(r, x)
-    end
-    return r
-end
+contract_labels(labels1, labels2) = smallsymdiff(labels1, labels2)
 
 """
     label_type(::Type{L}) -> Type
