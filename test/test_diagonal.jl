@@ -183,6 +183,23 @@ include("setup.jl")
     end
 end
 
+@testset "similar_map of a Diagonal keeps its storage type (arraytype=$arrayt)" for arrayt in
+    arraytypes
+
+    d = Diagonal(adapt(arrayt)(randn(3)))
+    m = TensorAlgebra.similar_map(
+        d,
+        Float32,
+        (Base.OneTo(3), Base.OneTo(2)),
+        (Base.OneTo(2),)
+    )
+    @test m isa arrayt{Float32, 3}
+    @test size(m) == (3, 2, 2)
+    m = TensorAlgebra.similar_map(d, (Base.OneTo(3),), (Base.OneTo(4),))
+    @test m isa arrayt{Float64, 2}
+    @test size(m) == (3, 4)
+end
+
 @testset "contracting a Diagonal to rank 3 keeps its storage type (arraytype=$arrayt)" for arrayt in
     arraytypes
 
