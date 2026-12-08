@@ -1,4 +1,5 @@
-using TensorAlgebra: contract, labels_to_biperms, smallsetdiff, tuple_indexin
+using TensorAlgebra:
+    contract, contract_labels, labels_to_biperms, smallsetdiff, smallsymdiff, tuple_indexin
 using Test: @test, @test_throws, @testset
 
 @testset "smallsetdiff" begin
@@ -8,6 +9,20 @@ using Test: @test, @test_throws, @testset
     # Disjoint and empty cases.
     @test smallsetdiff((:i, :j), ()) == [:i, :j]
     @test smallsetdiff((:i, :j), (:i, :j)) == []
+end
+
+@testset "smallsymdiff" begin
+    # The elements unique to each collection, in order, as a `Vector`.
+    @test smallsymdiff((:i, :j, :k), (:k, :l, :i)) == [:j, :l]
+    @test smallsymdiff([:i, :j, :k], [:k, :i]) == [:j]
+    # Disjoint and empty cases.
+    @test smallsymdiff((:i, :j), ()) == [:i, :j]
+    @test smallsymdiff((), (:i, :j)) == [:i, :j]
+    @test isempty(smallsymdiff((:i, :j), (:j, :i)))
+    # The element type promotes across both collections.
+    @test smallsymdiff((1, 2), (2.0, 3.0)) == [1.0, 3.0]
+    @test smallsymdiff((1, 2), (2.0, 3.0)) isa Vector{Float64}
+    @test contract_labels((:i, :j, :k), (:k, :l, :i)) == [:j, :l]
 end
 
 @testset "tuple_indexin" begin

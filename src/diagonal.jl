@@ -3,6 +3,12 @@ using LinearAlgebra: Diagonal
 # Preserve `Diagonal` wherever the result is still diagonal. These methods hook the lowest-level
 # primitives, so the wrappers built on them preserve it too.
 
+# `similar` of a `Diagonal` at a rank other than 2 gives an `Array` whatever the storage, so
+# allocate from the diagonal to keep the result on the same device.
+function similar_map(a::Diagonal, ::Type{T}, axes_codomain, axes_domain) where {T}
+    return similar_map(a.diag, T, axes_codomain, axes_domain)
+end
+
 # Permuting the two axes of a square `Diagonal` (identity or transpose) leaves it
 # unchanged, so the lazy permutation is the matrix itself.
 permuteddims(a::Diagonal, perm) = a
