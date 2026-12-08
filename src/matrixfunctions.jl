@@ -38,12 +38,9 @@ for f in MATRIX_FUNCTIONS
         end
         function $f(a, perm_codomain, perm_domain; kwargs...)
             a_mat = matricize(a, perm_codomain, perm_domain)
-            axes_codomain, axes_domain = bipartition_axes(
-                map(i -> axes(a, i), (perm_codomain..., perm_domain...)),
-                Val(length(perm_codomain))
-            )
+            axes_codomain, axes_domain = bipartition(axes(a), perm_codomain, perm_domain)
             fa_mat = Base.$f(a_mat; kwargs...)
-            return unmatricize(fa_mat, axes_codomain, axes_domain)
+            return unmatricize(fa_mat, axes_codomain, conj.(axes_domain))
         end
         function $f(a, labels_a, labels_codomain, labels_domain; kwargs...)
             perm_codomain, perm_domain =

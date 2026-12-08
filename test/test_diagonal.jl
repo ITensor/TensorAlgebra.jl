@@ -1,6 +1,9 @@
+using Adapt: adapt
 using LinearAlgebra: Diagonal, diag
 using TensorAlgebra: TensorAlgebra
 using Test: @test, @test_throws, @testset
+
+include("setup.jl")
 
 @testset "Diagonal TensorAlgebra interface (eltype=$elt)" for elt in (Float64, ComplexF64)
     d = Diagonal(elt[2, 3, 4])
@@ -178,4 +181,39 @@ using Test: @test, @test_throws, @testset
         @test eltype(cmix) === ComplexF64
         @test cmix ≈ d * dc
     end
+end
+
+@testset "similar_map of a Diagonal keeps its storage type (arraytype=$arrayt)" for arrayt in
+    arraytypes
+
+    d = Diagonal(adapt(arrayt)(randn(3)))
+    m = TensorAlgebra.similar_map(
+        d,
+        Float32,
+        (Base.OneTo(3), Base.OneTo(2)),
+        (Base.OneTo(2),)
+    )
+    @test m isa arrayt{Float32, 3}
+    @test size(m) == (3, 2, 2)
+    m = TensorAlgebra.similar_map(d, (Base.OneTo(3),), (Base.OneTo(4),))
+    @test m isa arrayt{Float64, 2}
+    @test size(m) == (3, 4)
+end
+
+@testset "contracting a Diagonal to rank 3 keeps its storage type (arraytype=$arrayt)" for arrayt in
+    arraytypes
+
+    dev = adapt(arrayt)
+    d_cpu = Diagonal(randn(3))
+    a_cpu = randn(3, 2, 2)
+    d = Diagonal(dev(d_cpu.diag))
+    a = dev(a_cpu)
+    ref = reshape(d_cpu * reshape(a_cpu, 3, 4), 3, 2, 2)
+    r, labels_r = TensorAlgebra.contract(d, (:i, :j), a, (:j, :k, :l))
+    @test r isa arrayt{Float64, 3}
+    @test labels_r == [:i, :k, :l]
+    @test Array(r) ≈ ref
+    r, labels_r = TensorAlgebra.contract(a, (:j, :k, :l), d, (:j, :i))
+    @test r isa arrayt{Float64, 3}
+    @test Array(r) ≈ permutedims(ref, (2, 3, 1))
 end
