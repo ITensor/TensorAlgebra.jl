@@ -129,7 +129,9 @@ Base.:(==)(a::AbstractArray, b::ArrayPermutedDimsArray) = a == base_permuteddims
 function Base.:(==)(a::ArrayPermutedDimsArray, b::ArrayPermutedDimsArray)
     return base_permuteddims(a) == base_permuteddims(b)
 end
-Base.Broadcast.broadcastable(a::ArrayPermutedDimsArray) = base_permuteddims(a)
+function Base.Broadcast.broadcastable(a::ArrayPermutedDimsArray)
+    return Base.Broadcast.broadcastable(base_permuteddims(a))
+end
 
 # A non-array parent (a `TensorMap`) broadcasts in its own style, which absorbs this wrapper
 # into a permute rather than indexing it.

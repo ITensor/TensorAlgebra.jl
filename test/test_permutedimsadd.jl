@@ -130,6 +130,22 @@ Base.axes(a::NotAnArray, d::Int) = axes(a.parent, d)
         @test conj(pc) isa arrayt{ComplexF64, 3}
         @test conj(pc) == conj(permutedims(ac, perm))
         @test conj(p) === p
+        # The lazy conjugate goes inside the permutation.
+        cpc = TensorAlgebra.conjed(pc)
+        @test cpc isa TensorAlgebra.PermutedDimsArray{ComplexF64, 3}
+        @test parent(cpc) isa TensorAlgebra.ConjArray
+        @test TensorAlgebra.conjed(cpc) === pc
+        @test copy(cpc) isa arrayt{ComplexF64, 3}
+        @test copy(cpc) == conj(permutedims(ac, perm))
+        destc = dev(zeros(ComplexF64, 4, 2, 3))
+        @test copyto!(destc, cpc) == conj(permutedims(ac, perm))
+        @test cpc == conj(permutedims(ac, perm))
+        @test conj(permutedims(ac, perm)) == cpc
+        @test cpc != permutedims(ac, perm)
+        @test cpc == TensorAlgebra.conjed(TensorAlgebra.conjed(cpc))
+        @test sum(cpc) ≈ conj(sum(Array(ac)))
+        @test 2 .* cpc isa arrayt{ComplexF64, 3}
+        @test 2 .* cpc ≈ 2 * conj(permutedims(ac, perm))
         @test_throws ArgumentError p[4, 1, 2]
         @test_throws ArgumentError p[4, 1, 2] = 7
         @test collect(p) == permutedims(Array(a), perm)

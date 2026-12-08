@@ -14,10 +14,12 @@ ConjArray(a) = ConjArray{eltype(a), ndims(a), typeof(a)}(a)
 """
     conjed(a)
 
-Lazy conjugate of `a`, returning a [`ConjArray`](@ref). `conjed(conjed(a))` returns `a`.
+Lazy conjugate of `a`, returning a [`ConjArray`](@ref). `conjed(conjed(a))` returns `a`. The
+conjugate of a [`TensorAlgebra.PermutedDimsArray`](@ref) goes inside the permutation.
 """
 conjed(a) = ConjArray(a)
 conjed(a::ConjArray) = parent(a)
+conjed(a::PermutedDimsArray) = PermutedDimsArray(conjed(parent(a)), a.perm)
 
 Base.parent(a::ConjArray) = a.parent
 
@@ -120,6 +122,12 @@ function Base.:(==)(a::ConjArray, b::ArrayPermutedDimsArray)
     return a == base_permuteddims(b)
 end
 Base.:(==)(a::ArrayPermutedDimsArray, b::ConjArray) = b == a
+# Base's `PermutedDimsArray` would index the `ConjArray`, so the conjugate moves outside it.
+function base_permuteddims(
+        a::PermutedDimsArray{<:Any, <:Any, <:ConjArray{<:Any, <:Any, <:AbstractArray}}
+    )
+    return conjed(Base.PermutedDimsArray(parent(parent(a)), a.perm))
+end
 LinearAlgebra.norm(a::ConjArray, p::Real = 2) = LinearAlgebra.norm(parent(a), p)
 Base.iszero(a::ConjArray) = iszero(parent(a))
 # `dot(conj(a), conj(b)) == dot(b, a)`, note the swapped arguments.
