@@ -26,7 +26,8 @@ end
     permuteddims(a, perm)
 
 Lazy `permutedims`. For an `AbstractArray` this is a `Base.PermutedDimsArray` view, and for any
-other operand it is a [`PermutedDims`](@ref) wrapper.
+other operand it is a [`PermutedDims`](@ref) wrapper. Permuting a
+[`TensorAlgebra.PermutedDimsArray`](@ref) combines the two permutations into one wrapper.
 """
 permuteddims(a::AbstractArray, perm) = Base.PermutedDimsArray(a, perm)
 permuteddims(a, perm) = PermutedDims(a, perm)
@@ -80,6 +81,10 @@ struct PermutedDimsArray{T, N, P} <: AbstractArray{T, N}
 end
 
 Base.parent(a::PermutedDimsArray) = a.parent
+
+function permuteddims(a::PermutedDimsArray, perm)
+    return PermutedDimsArray(parent(a), map(i -> a.perm[i], Tuple(perm)))
+end
 
 Base.axes(a::PermutedDimsArray) = map(d -> axes(parent(a), d), a.perm)
 Base.size(a::PermutedDimsArray) = map(length, axes(a))

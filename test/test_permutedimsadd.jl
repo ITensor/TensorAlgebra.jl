@@ -109,6 +109,13 @@ Base.axes(a::NotAnArray, d::Int) = axes(a.parent, d)
         @test 2 .* p .+ p ≈ 3 * permutedims(a, perm)
         @test_throws ArgumentError TensorAlgebra.PermutedDimsArray(a, (1, 1, 2))
         @test_throws ArgumentError TensorAlgebra.PermutedDimsArray(a, (2, 1))
+        # Permuting again combines the permutations rather than nesting wrappers.
+        pp = permuteddims(p, (2, 3, 1))
+        @test pp isa TensorAlgebra.PermutedDimsArray{Float64, 3, typeof(a)}
+        @test parent(pp) === a
+        @test pp == permutedims(permutedims(a, perm), (2, 3, 1))
+        @test permuteddims(p, invperm(perm)) == a
+        @test parent(TensorAlgebra.PermutedDimsArray(p, (2, 3, 1))) === p
         # Comparisons and reductions go through the parent, as kernels on a GPU parent.
         @test p == permutedims(a, perm)
         @test permutedims(a, perm) == p
