@@ -9,6 +9,12 @@ function similar_map(a::Diagonal, ::Type{T}, axes_codomain, axes_domain) where {
     return similar_map(a.diag, T, axes_codomain, axes_domain)
 end
 
+# Write through the diagonal vector. A fill or broadcast into a `Diagonal` of a GPU vector visits
+# every entry of the full matrix, and GPUArrays' `fill!` kernel for it fails to compile on Julia 1.10
+# (the off-diagonal error message in `setindex!` is built eagerly there).
+zero!(a::Diagonal) = (zero!(a.diag); a)
+scale!(a::Diagonal, β::Number) = (scale!(a.diag, β); a)
+
 # Permuting the two axes of a square `Diagonal` (identity or transpose) leaves it
 # unchanged, so the lazy permutation is the matrix itself.
 permuteddims(a::Diagonal, perm) = a
