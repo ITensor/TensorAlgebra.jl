@@ -113,7 +113,8 @@ end
 
 # `==` with a lazy wrapper compares through the wrappers' broadcasts, so it follows the same
 # unwrapping rules and never indexes a wrapper. An array type whose `conj` carries signs (fermionic
-# graded arrays) overloads `==` and `dot` for a `ConjArray` of itself.
+# graded arrays) overloads `==` and `dot` for a `ConjArray` of itself, with the wrapper first, so the
+# other order swaps the arguments to reach that overload.
 function _equals(a, b)
     axes(a) == axes(b) || return false
     return reduce(&, _broadcasted_flat(==, a, b); init = true)
@@ -122,7 +123,7 @@ _equals(a::ConjArray, b::ConjArray) = parent(a) == parent(b)
 for T in (:ConjArray, :PermutedDimsArray)
     @eval begin
         Base.:(==)(a::$T, b::AbstractArray) = _equals(a, b)
-        Base.:(==)(a::AbstractArray, b::$T) = _equals(a, b)
+        Base.:(==)(a::AbstractArray, b::$T) = b == a
     end
     for S in (:ConjArray, :PermutedDimsArray)
         @eval Base.:(==)(a::$T, b::$S) = _equals(a, b)
