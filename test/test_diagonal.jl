@@ -217,3 +217,11 @@ end
     @test r isa arrayt{Float64, 3}
     @test Array(r) ≈ permutedims(ref, (2, 3, 1))
 end
+
+@testset "zero! of a Diagonal (arraytype=$arrayt)" for arrayt in arraytypes
+    dev = adapt(arrayt)
+    d = Diagonal(dev(randn(3)))
+    @test TensorAlgebra.zero!(d) === d
+    @test d.diag isa arrayt{Float64, 1}
+    @test iszero(Array(d.diag))
+end

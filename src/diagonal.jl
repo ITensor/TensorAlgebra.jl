@@ -9,6 +9,10 @@ function similar_map(a::Diagonal, ::Type{T}, axes_codomain, axes_domain) where {
     return similar_map(a.diag, T, axes_codomain, axes_domain)
 end
 
+# GPUArrays' `fill!` of a `Diagonal` of a GPU vector sets every entry of the full matrix in a kernel,
+# which fails to compile on Julia 1.10 (the off-diagonal error message is built eagerly there).
+zero!(a::Diagonal) = (zero!(a.diag); a)
+
 # Permuting the two axes of a square `Diagonal` (identity or transpose) leaves it
 # unchanged, so the lazy permutation is the matrix itself.
 permuteddims(a::Diagonal, perm) = a
