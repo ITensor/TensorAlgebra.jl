@@ -108,7 +108,7 @@ function _broadcasted_flat(f, a, b)
     if IndexStyle(a, b) isa IndexLinear
         a, b = vec(a), vec(b)
     end
-    a′, b′ = elementwise_broadcastable(a), elementwise_broadcastable(b)
+    a′, b′ = to_base_permuteddimsarray(a), to_base_permuteddimsarray(b)
     return Broadcast.instantiate(Broadcast.broadcasted(f, a′, b′))
 end
 

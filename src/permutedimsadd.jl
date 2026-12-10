@@ -123,17 +123,14 @@ function Base.copyto!(dest::AbstractArray, src::PermutedDimsArray)
 end
 
 # Broadcasting keeps this wrapper, so that linear broadcasts can absorb it into a permute.
-# Operations that need elements (reductions, `==`) convert it with `elementwise_broadcastable`,
-# which permutes the parent's elementwise form: an array through Base's `PermutedDimsArray`,
-# which array packages (including GPU ones) broadcast and reduce with their own kernels, a lazy
-# elementwise expression (such as that of a `ConjArray`) argument by argument, and any other
-# operand (a `TensorMap`) by keeping this wrapper for its own broadcast style to absorb. Base's
-# `PermutedDimsArray` carries the permutation in its type, so these paths compile once per
-# permutation.
-elementwise_broadcastable(a) = a
-function elementwise_broadcastable(a::PermutedDimsArray)
+# Operations that need elements (reductions, `==`) convert it to Base's `PermutedDimsArray`, which
+# array packages (including GPU ones) broadcast and reduce with their own kernels. A lazy `conj` of
+# the parent stays outside the permutation, so it is not indexed elementwise either, and a
+# non-array parent (a `TensorMap`) keeps this wrapper.
+to_base_permuteddimsarray(a) = a
+function to_base_permuteddimsarray(a::PermutedDimsArray)
     return permuted_broadcastable(
-        Base.Broadcast.broadcastable(elementwise_broadcastable(parent(a))), a.perm
+        Base.Broadcast.broadcastable(to_base_permuteddimsarray(parent(a))), a.perm
     )
 end
 permuted_broadcastable(a::AbstractArray, perm) = Base.PermutedDimsArray(a, perm)
@@ -154,12 +151,12 @@ function mapreduce_broadcastable(f, op, a; kwargs...)
     return mapreduce(f, op, Base.Broadcast.instantiate(a); kwargs...)
 end
 
-# For a non-array parent `elementwise_broadcastable` gives back this wrapper, so this would call
+# For a non-array parent `to_base_permuteddimsarray` gives back this wrapper, so this would call
 # itself.
 function Base.mapreduce(
         f, op, a::PermutedDimsArray{<:Any, <:Any, <:AbstractArray}; kwargs...
     )
-    return mapreduce_broadcastable(f, op, elementwise_broadcastable(a); kwargs...)
+    return mapreduce_broadcastable(f, op, to_base_permuteddimsarray(a); kwargs...)
 end
 
 # A non-array parent (a `TensorMap`) broadcasts in its own style, which absorbs this wrapper
