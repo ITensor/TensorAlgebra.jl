@@ -183,12 +183,17 @@ function _contractconjalign(
     t1 = ntuple(i -> labels1[i], Val(ndims(a1)))
     t2 = ntuple(i -> labels2[i], Val(ndims(a2)))
     contracted1 = map(in(t2), t1)
-    # A function barrier on the number of contracted labels, so the permutations are concretely
-    # typed.
-    return _contractconjalign(
-        Val(count(contracted1)), labels_dest, isconj1, a1, t1, isconj2, a2, t2, contracted1;
-        kwargs...
-    )
+    # Computed from the dimensions, so it is a compile-time constant when `labels_dest` is a tuple.
+    K = (ndims(a1) + ndims(a2) - length(labels_dest)) ÷ 2
+    count(contracted1) == K || throw(ArgumentError("Invalid contraction labels"))
+    # Otherwise `K` is only known at run time, and inferring `_contractconjalign` for an unknown
+    # `Val` would analyze the whole contraction with abstract argument types for nothing.
+    f = if labels_dest isa Tuple
+        _contractconjalign
+    else
+        Base.inferencebarrier(_contractconjalign)
+    end
+    return f(Val(K), labels_dest, isconj1, a1, t1, isconj2, a2, t2, contracted1; kwargs...)
 end
 function _contractconjalign(
         ::Val{K}, labels_dest, isconj1, a1, labels1, isconj2, a2, labels2, contracted1;
@@ -711,10 +716,11 @@ function _contractconjadd!(
     t1 = ntuple(i -> labels1[i], Val(ndims(a1)))
     t2 = ntuple(i -> labels2[i], Val(ndims(a2)))
     contracted1 = map(in(t2), t1)
-    # A function barrier on the number of contracted labels, so the permutations are concretely
-    # typed.
+    # Computed from the dimensions, so it is a compile-time constant.
+    K = (ndims(a1) + ndims(a2) - ndims(a_dest)) ÷ 2
+    count(contracted1) == K || throw(ArgumentError("Invalid contraction labels"))
     return _contractconjadd!(
-        Val(count(contracted1)), a_dest, labels_dest,
+        Val(K), a_dest, labels_dest,
         isconj1, a1, t1, isconj2, a2, t2, α, β, contracted1; kwargs...
     )
 end
