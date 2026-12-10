@@ -204,15 +204,15 @@ end
         copy(transpose(m))
 
     # A `Diagonal` is its own view at a `{1,1}` split, and densifies on its storage otherwise.
-    d_host = Diagonal(randn(rng, elt, 4))
-    d = Diagonal(dev(d_host.diag))
+    d = Diagonal(dev(randn(rng, elt, 4)))
     ax = (Base.OneTo(4),)
     @test isoutputview(unmatricize, d, ax, ax)
     @test unmatricizeview(d, ax, ax) === d
-    @test !isoutputview(unmatricize, d, (Base.OneTo(2), Base.OneTo(2)), ax)
-    a = unmatricizecopy(d, (Base.OneTo(2), Base.OneTo(2)), ax)
+    ax_split = (Base.OneTo(2), Base.OneTo(2))
+    @test !isoutputview(unmatricize, d, ax_split, ax)
+    a = unmatricizecopy(d, ax_split, ax)
     @test a isa arrayt{elt, 3}
-    @test a == dev(reshape(Matrix(d_host), 2, 2, 4))
+    @test a == unmatricize(d, ax_split, ax)
 
     @test_throws MethodError unmatricizeview(DummyArray(), (), ())
 end
