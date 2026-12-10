@@ -305,6 +305,34 @@ using Test: @test, @test_throws, @testset
         @test_throws ErrorException copy(broadcasted(*, a, b))
     end
 
+    @testset "TensorAlgebra.PermutedDimsArray of a TensorMap" begin
+        W = Rep[U₁](0 => 2, 1 => 1)
+        X = Rep[U₁](0 => 1, 1 => 2)
+        t = randn(rng, elt, W ⊗ X ← W)
+        p = TensorAlgebra.PermutedDimsArray(t, (3, 1, 2))
+        @test p isa AbstractArray{elt, 3}
+        @test parent(p) === t
+        @test axes(p) == (dual(W), W, X)
+        tp = TensorKit.permute(t, ((3, 1), (2,)))
+
+        # A permuted operand in a linear combination is absorbed rather than indexed.
+        u = randn(rng, elt, space(tp))
+        r = copy(broadcasted(+, u, broadcasted(*, 2, p)))
+        @test r isa TensorMap
+        @test convert(Array, r) ≈ convert(Array, u + 2 * tp)
+
+        dest = similar(tp)
+        TensorAlgebra.bipermutedimsopadd!(dest, identity, p, (1, 2), (3,), true, false)
+        @test dest ≈ tp
+
+        # A lazy conjugate inside the permutation is absorbed too, with dualized spaces.
+        cp = TensorAlgebra.conjed(p)
+        @test parent(cp) isa TensorAlgebra.ConjArray
+        rc = copy(broadcasted(*, 2, cp))
+        @test rc isa TensorMap
+        @test convert(Array, rc) ≈ 2 * conj(convert(Array, tp))
+    end
+
     @testset "data / datatype (storage vector)" begin
         W = Rep[U₁](0 => 2, 1 => 1)
         X = Rep[U₁](0 => 1, 1 => 2)

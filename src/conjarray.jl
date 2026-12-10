@@ -14,15 +14,20 @@ ConjArray(a) = ConjArray{eltype(a), ndims(a), typeof(a)}(a)
 """
     conjed(a)
 
-Lazy conjugate of `a`, returning a [`ConjArray`](@ref). `conjed(conjed(a))` returns `a`.
+Lazy conjugate of `a`, returning a [`ConjArray`](@ref). `conjed(conjed(a))` returns `a`. The
+conjugate of a [`TensorAlgebra.PermutedDimsArray`](@ref) goes inside the permutation.
 """
 conjed(a) = ConjArray(a)
 conjed(a::ConjArray) = parent(a)
+conjed(a::PermutedDimsArray) = PermutedDimsArray(conjed(parent(a)), a.perm)
 
 Base.parent(a::ConjArray) = a.parent
 
 Base.axes(a::ConjArray) = map(conj, axes(parent(a)))
 Base.size(a::ConjArray) = size(parent(a))
+# Lets `_broadcasted_flat` flatten a `ConjArray` into a conjugate of the flattened parent.
+Base.IndexStyle(::Type{<:ConjArray{<:Any, <:Any, P}}) where {P} = IndexStyle(P)
+Base.vec(a::ConjArray) = conjed(vec(parent(a)))
 
 function Base.getindex(a::ConjArray, I::Int...)
     return throw(
@@ -106,15 +111,26 @@ function _broadcasted_flat(f, a, b)
     return Broadcast.instantiate(Broadcast.broadcasted(f, a, b))
 end
 
-# `==` and `dot` with one lazy operand assume `conj` acts elementwise on the stored data. An array
-# type whose `conj` carries signs (fermionic graded arrays) overloads them for a `ConjArray` of
-# itself.
-Base.:(==)(a::ConjArray, b::ConjArray) = parent(a) == parent(b)
-function Base.:(==)(a::ConjArray, b::AbstractArray)
+# `==` with a lazy wrapper compares through the wrappers' broadcasts, so it follows the same
+# unwrapping rules and never indexes a wrapper. An array type whose `conj` carries signs (fermionic
+# graded arrays) overloads `==` and `dot` for a `ConjArray` of itself.
+function _equals(a, b)
     axes(a) == axes(b) || return false
-    return reduce(&, _broadcasted_flat((x, y) -> conj(x) == y, parent(a), b); init = true)
+    return reduce(&, _broadcasted_flat(==, a, b); init = true)
 end
-Base.:(==)(a::AbstractArray, b::ConjArray) = b == a
+_equals(a::ConjArray, b::ConjArray) = parent(a) == parent(b)
+for T in (:ConjArray, :PermutedDimsArray)
+    @eval begin
+        Base.:(==)(a::$T, b::AbstractArray) = _equals(a, b)
+        # TODO: Change to `_equals(a, b)` in the next breaking release. The swap is kept for
+        # backwards compatibility, since older downstream versions overload `==` only with the
+        # wrapper first.
+        Base.:(==)(a::AbstractArray, b::$T) = b == a
+    end
+    for S in (:ConjArray, :PermutedDimsArray)
+        @eval Base.:(==)(a::$T, b::$S) = _equals(a, b)
+    end
+end
 LinearAlgebra.norm(a::ConjArray, p::Real = 2) = LinearAlgebra.norm(parent(a), p)
 Base.iszero(a::ConjArray) = iszero(parent(a))
 # `dot(conj(a), conj(b)) == dot(b, a)`, note the swapped arguments.
@@ -122,6 +138,9 @@ function LinearAlgebra.dot(a::ConjArray, b::ConjArray)
     return LinearAlgebra.dot(parent(b), parent(a))
 end
 LinearAlgebra.dot(a::ConjArray, b::AbstractArray) = _dot_conj(parent(a), b)
+# TODO: Change to `conj(_dot_conj(parent(b), a))` in the next breaking release. The swap is kept
+# for backwards compatibility, since older downstream versions overload `dot` only with the
+# wrapper first.
 LinearAlgebra.dot(a::AbstractArray, b::ConjArray) = conj(LinearAlgebra.dot(b, a))
 # Only needed to resolve the ambiguities between `dot(::ConjArray, ::AbstractArray)` and
 # `dot(::AbstractArray, ::ConjArray)` above and LinearAlgebra's `dot(::AbstractMatrix, ::Diagonal)`
