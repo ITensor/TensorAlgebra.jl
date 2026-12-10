@@ -20,7 +20,8 @@ Base.getindex(r::Rounded, I...) = r.data[I...]
 Base.similar(r::Rounded, ::Type{T}, dims::Dims) where {T} = similar(r.data, T, dims)
 Base.reshape(r::Rounded, dims::Dims) = reshape(r.data, dims)
 function TensorAlgebra.projectto!(dest::AbstractArray, src::Rounded)
-    dest .= round.(src.data; digits = 1)
+    # Keyword arguments in a broadcast don't compile as a GPU kernel on Julia 1.10.
+    dest .= round.(src.data .* 10) ./ 10
     return dest
 end
 
@@ -69,7 +70,7 @@ end
     if T <: Real
         rough = Rounded(dev(randn(T, 2, 3)))
         lossy = unchecked_project(rough, (Base.OneTo(2), Base.OneTo(3)))
-        @test lossy == round.(rough.data; digits = 1)
+        @test lossy == round.(rough.data .* 10) ./ 10
         @test !isprojected(lossy, rough; atol = 0, rtol = 0)
         @test_throws InexactError project(
             rough, (Base.OneTo(2), Base.OneTo(3)); atol = 0, rtol = 0
