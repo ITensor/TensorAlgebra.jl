@@ -177,14 +177,14 @@ Base.axes(a::NotAnArray, d::Int) = axes(a.parent, d)
         @test parent(px) === x
         @test axes(px) == map(Base.OneTo, (4, 2, 3))
     end
-    @testset "bipermutedimsopadd! unwraps $wrap src (arraytype=$arrayt)" for arrayt in
+    @testset "bipermutedimsopadd! unwraps $wrap_permuted src (arraytype=$arrayt)" for arrayt in
             arraytypes,
-            wrap in (PermutedDims, TensorAlgebra.PermutedDimsArray)
+            wrap_permuted in (PermutedDims, TensorAlgebra.PermutedDimsArray)
 
         dev = adapt(arrayt)
         parent = dev(randn(2, 3, 4, 5))
         w = (3, 1, 4, 2)
-        src = wrap(parent, w)
+        src = wrap_permuted(parent, w)
         for (pc, pd) in (((1, 2, 3, 4), ()), ((2, 4), (1, 3)), ((3, 1), (2, 4)))
             perm = (pc..., pd...)
             ref = permutedims(permutedims(parent, w), perm)
