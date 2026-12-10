@@ -109,7 +109,7 @@ end
 Base.copy(a::PermutedDimsArray) = permutedims(parent(a), a.perm)
 # Base's `conj` of an array broadcasts elementwise, which would index this wrapper.
 function Base.conj(a::PermutedDimsArray{<:Any, <:Any, <:AbstractArray})
-    return permutedims(conj(parent(a)), a.perm)
+    return permutedimsop(conj, parent(a), a.perm)
 end
 Base.conj(a::PermutedDimsArray{<:Real, <:Any, <:AbstractArray}) = a
 # Materialize first, so a GPU parent is permuted on the device before moving to the CPU.
