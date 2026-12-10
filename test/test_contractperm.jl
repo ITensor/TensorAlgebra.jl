@@ -1,9 +1,12 @@
+using Adapt: adapt
 using StableRNGs: StableRNG
 using TensorAlgebra: TensorAlgebra, MatricizeContract, contractop, contractop!,
     contractopalign, contractperm, contractperm!, contractpermadd!, contractpermalign,
     contractpermop, contractpermop!, contractpermopadd!, contractpermopalign,
     contractpermopscalealign
 using Test: @test, @test_throws, @testset
+
+include("setup.jl")
 
 # The bipermutation rungs of the contract ladder, called directly. The labels entry points only
 # ever hand down the canonical `(1:k), (k+1:n)` destination split, so an unevenly split or
@@ -212,15 +215,15 @@ end
 # The matricized kernel lays the contraction out with the contracted legs in either operand's
 # storage order and as `a1 * a2` or `a2 * a1`, so every storage order of the operands and the
 # destination, with and without a conjugate, has to give the same result.
-@testset "matricized contraction in every storage layout (eltype=$elt)" for elt in
-    (
-        Float64,
-        ComplexF64,
-    )
+@testset "matricized contraction in every storage layout (arraytype=$arrayt, eltype=$elt)" for arrayt in
+        arraytypes,
+        elt in (Float64, ComplexF64)
+
+    dev = adapt(arrayt)
     rng = StableRNG(1234)
     # `a[i, j, k] b[k, j, l] -> c[i, l]`, with each array stored in a permuted order.
-    a = randn(rng, elt, 2, 3, 4)
-    b = randn(rng, elt, 4, 3, 5)
+    a = dev(randn(rng, elt, 2, 3, 4))
+    b = dev(randn(rng, elt, 4, 3, 5))
     for pa in ((1, 2, 3), (3, 2, 1), (2, 3, 1)), pb in ((1, 2, 3), (3, 2, 1), (2, 1, 3)),
             pc in ((1, 2), (2, 1)),
             (op1, op2) in ((identity, identity), (conj, identity), (conj, conj))
@@ -228,7 +231,7 @@ end
         ap, bp = permutedims(a, pa), permutedims(b, pb)
         # Positions of `a`'s and `b`'s logical legs in the stored arrays.
         ia, ib = invperm(pa), invperm(pb)
-        dest = randn(rng, elt, (2, 5)[collect(pc)]...)
+        dest = dev(randn(rng, elt, (2, 5)[collect(pc)]...))
         dest_init = copy(dest)
         contractpermopadd!(
             MatricizeContract(),

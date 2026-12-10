@@ -93,8 +93,15 @@ end
     return length(a)
 end
 @noinline function cost(::typeof(unmatricizeadd!), a_dest, perm_codomain, perm_domain)
-    isoutputview(matricizeconj, false, a_dest, perm_codomain, perm_domain) && return 0
+    iswritethrough(a_dest, perm_codomain, perm_domain) && return 0
     return length(a_dest)
+end
+
+# Only a plain (not transposed) view is written through, since `mul!` into a lazy `transpose` does
+# not use BLAS.
+function iswritethrough(a_dest, perm_codomain, perm_domain)
+    return isidentitybiperm(perm_codomain, perm_domain) &&
+        isoutputview(matricizeconj, false, a_dest, perm_codomain, perm_domain)
 end
 
 # One storage layout of the matricized contraction, with `a1` and `a2` the left and right factor.
@@ -106,14 +113,23 @@ function contractpermconjadd_layout!(
     )
     a1_mat = matricizeconj(isconj1, a1, perm1_codomain, perm1_domain)
     a2_mat = matricizeconj(isconj2, a2, perm2_codomain, perm2_domain)
-    if isoutputview(matricizeconj, false, a_dest, perm_dest_codomain, perm_dest_domain)
+    # The matricizations are inferred as a `Union` of `Matrix`, `Transpose` and `Adjoint`, which
+    # would make the compiler analyze the matrix product on that `Union`. Dispatching at run time
+    # reaches the method for the concrete types, which is usually already compiled.
+    if iswritethrough(a_dest, perm_dest_codomain, perm_dest_domain)
         a_dest_mat = matricizeconjview(false, a_dest, perm_dest_codomain, perm_dest_domain)
-        mul!(a_dest_mat, a1_mat, a2_mat, α, β)
+        Base.inferencebarrier(mul!)(a_dest_mat, a1_mat, a2_mat, α, β)
     else
-        # Scatter the product into `a_dest` with `α` and `β` folded in, so `a_dest` is never
-        # gathered.
-        a_dest_mat = a1_mat * a2_mat
-        unmatricizeadd!(a_dest, a_dest_mat, perm_dest_codomain, perm_dest_domain, α, β)
+        Base.inferencebarrier(unmatricizemuladd!)(
+            a_dest, a1_mat, a2_mat, perm_dest_codomain, perm_dest_domain, α, β
+        )
     end
     return a_dest
+end
+
+# `a_dest = β * a_dest + α * unmatricize(m1 * m2)`. The product is scattered into `a_dest` with `α`
+# and `β` folded in, so `a_dest` is never gathered.
+function unmatricizemuladd!(a_dest, m1, m2, perm_codomain, perm_domain, α, β)
+    unmatricizeadd!(a_dest, m1 * m2, perm_codomain, perm_domain, α, β)
+    return nothing
 end
