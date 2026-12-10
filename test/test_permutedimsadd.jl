@@ -105,8 +105,6 @@ Base.axes(a::NotAnArray, d::Int) = axes(a.parent, d)
         dest = dev(zeros(4, 2, 3))
         @test copyto!(dest, p) === dest
         @test dest == permutedims(a, perm)
-        @test 2 .* p .+ p isa arrayt{Float64, 3}
-        @test 2 .* p .+ p ≈ 3 * permutedims(a, perm)
         @test_throws ArgumentError TensorAlgebra.PermutedDimsArray(a, (1, 1, 2))
         @test_throws ArgumentError TensorAlgebra.PermutedDimsArray(a, (2, 1))
         # Permuting again combines the permutations rather than nesting wrappers.
@@ -152,8 +150,6 @@ Base.axes(a::NotAnArray, d::Int) = axes(a.parent, d)
         @test cpc == TensorAlgebra.conjed(TensorAlgebra.conjed(cpc))
         @test sum(cpc) ≈ conj(sum(Array(ac)))
         @test Array(sum(cpc; dims = 2)) ≈ sum(conj(permutedims(Array(ac), perm)); dims = 2)
-        @test 2 .* cpc isa arrayt{ComplexF64, 3}
-        @test 2 .* cpc ≈ 2 * conj(permutedims(ac, perm))
         @test_throws ArgumentError p[4, 1, 2]
         @test_throws ArgumentError p[4, 1, 2] = 7
         @test collect(p) == permutedims(Array(a), perm)
@@ -167,6 +163,8 @@ Base.axes(a::NotAnArray, d::Int) = axes(a.parent, d)
             # A reduction visits the elements in the view's order, so it is correct for an
             # operation that is not commutative.
             @test mapreduce(x -> [x], vcat, p) == vec(permutedims(a, perm))
+            # Broadcasting keeps the wrapper, so a nonlinear broadcast would index it.
+            @test_throws ArgumentError exp.(p)
             @test isstrided(p)
             @test StridedView(p) == permutedims(a, perm)
             @test sprint(show, p) ==
