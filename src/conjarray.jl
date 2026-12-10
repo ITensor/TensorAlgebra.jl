@@ -113,8 +113,7 @@ end
 
 # `==` with a lazy wrapper compares through the wrappers' broadcasts, so it follows the same
 # unwrapping rules and never indexes a wrapper. An array type whose `conj` carries signs (fermionic
-# graded arrays) overloads `==` and `dot` for a `ConjArray` of itself, with the wrapper first, so the
-# other order swaps the arguments to reach that overload.
+# graded arrays) overloads `==` and `dot` for a `ConjArray` of itself.
 function _equals(a, b)
     axes(a) == axes(b) || return false
     return reduce(&, _broadcasted_flat(==, a, b); init = true)
@@ -123,6 +122,9 @@ _equals(a::ConjArray, b::ConjArray) = parent(a) == parent(b)
 for T in (:ConjArray, :PermutedDimsArray)
     @eval begin
         Base.:(==)(a::$T, b::AbstractArray) = _equals(a, b)
+        # TODO: Change to `_equals(a, b)` in the next breaking release. The swap is kept for
+        # backwards compatibility, since older downstream versions overload `==` only with the
+        # wrapper first.
         Base.:(==)(a::AbstractArray, b::$T) = b == a
     end
     for S in (:ConjArray, :PermutedDimsArray)
@@ -136,6 +138,9 @@ function LinearAlgebra.dot(a::ConjArray, b::ConjArray)
     return LinearAlgebra.dot(parent(b), parent(a))
 end
 LinearAlgebra.dot(a::ConjArray, b::AbstractArray) = _dot_conj(parent(a), b)
+# TODO: Change to `conj(_dot_conj(parent(b), a))` in the next breaking release. The swap is kept
+# for backwards compatibility, since older downstream versions overload `dot` only with the
+# wrapper first.
 LinearAlgebra.dot(a::AbstractArray, b::ConjArray) = conj(LinearAlgebra.dot(b, a))
 # Only needed to resolve the ambiguities between `dot(::ConjArray, ::AbstractArray)` and
 # `dot(::AbstractArray, ::ConjArray)` above and LinearAlgebra's `dot(::AbstractMatrix, ::Diagonal)`
