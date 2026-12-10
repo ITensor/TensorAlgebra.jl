@@ -129,16 +129,15 @@ end
 # non-array parent (a `TensorMap`) keeps this wrapper.
 to_base_permuteddimsarray(a) = a
 function to_base_permuteddimsarray(a::PermutedDimsArray)
-    return permuted_broadcastable(
-        Base.Broadcast.broadcastable(to_base_permuteddimsarray(parent(a))), a.perm
-    )
+    parent′ = Base.Broadcast.broadcastable(to_base_permuteddimsarray(parent(a)))
+    return to_base_permuteddimsarray(parent′, a.perm)
 end
-permuted_broadcastable(a::AbstractArray, perm) = Base.PermutedDimsArray(a, perm)
-function permuted_broadcastable(bc::Base.Broadcast.Broadcasted, perm)
-    args = map(arg -> permuted_broadcastable(arg, perm), bc.args)
+to_base_permuteddimsarray(a::AbstractArray, perm) = Base.PermutedDimsArray(a, perm)
+function to_base_permuteddimsarray(bc::Base.Broadcast.Broadcasted, perm)
+    args = map(arg -> to_base_permuteddimsarray(arg, perm), bc.args)
     return Base.Broadcast.broadcasted(bc.f, args...)
 end
-permuted_broadcastable(a, perm) = PermutedDimsArray(a, perm)
+to_base_permuteddimsarray(a, perm) = PermutedDimsArray(a, perm)
 
 # Base reduces a lazy broadcast along `dims` only for a few operations, so an elementwise
 # expression of one argument is folded into `f` and the argument is reduced instead.
