@@ -195,11 +195,14 @@ using Test: @test, @test_throws, @testset
         TA.permutedimsopadd!(dest, conj, a, (), 1, 0)
         @test dest[] ≈ conj(a[])
     end
-    @testset "$wrap as a linear-broadcast leaf" for wrap in
-        (TA.PermutedDims, TA.PermutedDimsArray)
+    @testset "$wrap_permuted as a linear-broadcast leaf" for wrap_permuted in
+        (
+            TA.PermutedDims,
+            TA.PermutedDimsArray,
+        )
         a = randn(3, 4)
         b = randn(4, 3)
-        pd = wrap(b, (2, 1))   # presents b permuted to shape (3, 4)
+        pd = wrap_permuted(b, (2, 1))   # presents b permuted to shape (3, 4)
         @test axes(pd) == (Base.OneTo(3), Base.OneTo(4))
         @test eltype(pd) == Float64
         @test ndims(pd) == 2

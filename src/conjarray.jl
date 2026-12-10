@@ -108,7 +108,8 @@ function _broadcasted_flat(f, a, b)
     if IndexStyle(a, b) isa IndexLinear
         a, b = vec(a), vec(b)
     end
-    return Broadcast.instantiate(Broadcast.broadcasted(f, a, b))
+    a′, b′ = to_base_permuteddimsarray(a), to_base_permuteddimsarray(b)
+    return Broadcast.instantiate(Broadcast.broadcasted(f, a′, b′))
 end
 
 # `==` with a lazy wrapper compares through the wrappers' broadcasts, so it follows the same

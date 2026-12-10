@@ -300,6 +300,7 @@ function broadcast_prototype(a::TensorAlgebra.ScaledBroadcasted)
     return broadcast_prototype(TensorAlgebra.unscaled(a))
 end
 broadcast_prototype(a::TensorAlgebra.ConjBroadcasted) = broadcast_prototype(parent(a))
+broadcast_prototype(a::TensorAlgebra.ConjArray) = broadcast_prototype(parent(a))
 function broadcast_prototype(a::TensorAlgebra.AddBroadcasted)
     return broadcast_prototype(first(TensorAlgebra.addends(a)))
 end
