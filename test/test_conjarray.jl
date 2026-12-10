@@ -6,10 +6,6 @@ using Test: @test, @test_broken, @test_throws, @testset
 
 include("setup.jl")
 
-# JLArray refuses conversion to a pointer, so LAPACK-backed operations (MatrixAlgebraKit
-# factorizations, dense matrix functions) can't run on it.
-const lapack_arraytypes = filter(arrayt -> nameof(arrayt) !== :JLArray, arraytypes)
-
 @testset "ConjArray (plain arrays, arraytype=$arrayt)" for arrayt in arraytypes
     dev = adapt(arrayt)
     a = dev(randn(ComplexF64, 3, 4))
@@ -121,8 +117,13 @@ end
     end
 end
 
-@testset "factorizations of a ConjArray (arraytype=$arrayt)" for arrayt in lapack_arraytypes
+@testset "factorizations of a ConjArray (arraytype=$arrayt)" for arrayt in arraytypes
     a = adapt(arrayt)(randn(ComplexF64, 2, 3, 4))
+    if nameof(arrayt) === :JLArray
+        # LAPACK can't run on a JLArray, which refuses conversion to a pointer.
+        @test_broken (qr_compact(conjed(a), (1, 2), (3,)); true)
+        continue
+    end
     Q, R = qr_compact(conjed(a), (1, 2), (3,))
     Qe, Re = qr_compact(conj(a), (1, 2), (3,))
     @test Q ≈ Qe

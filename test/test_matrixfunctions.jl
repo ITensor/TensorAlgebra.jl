@@ -1,17 +1,20 @@
 using Adapt: adapt
 using StableRNGs: StableRNG
 using TensorAlgebra: TensorAlgebra
-using Test: @test, @testset
+using Test: @test, @test_broken, @testset
 
 include("setup.jl")
 
-# JLArray refuses conversion to a pointer, so LAPACK-backed operations (MatrixAlgebraKit
-# factorizations, dense matrix functions) can't run on it.
-const lapack_arraytypes = filter(arrayt -> nameof(arrayt) !== :JLArray, arraytypes)
-
 @testset "Matrix functions (arraytype=$arrayt, eltype=$elt)" for arrayt in
-        lapack_arraytypes,
+        arraytypes,
         elt in (Float32, ComplexF64)
+
+    if nameof(arrayt) === :JLArray
+        # Dense matrix functions go through LAPACK, which can't run on a JLArray.
+        a = adapt(arrayt)(randn(StableRNG(123), elt, (2, 2, 2, 2)))
+        @test_broken (TensorAlgebra.exp(a, (:a, :b, :c, :d), (:c, :b), (:d, :a)); true)
+        continue
+    end
 
     for f in TensorAlgebra.MATRIX_FUNCTIONS
         f == :cbrt && elt <: Complex && continue

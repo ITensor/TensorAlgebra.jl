@@ -3,21 +3,23 @@ using LinearAlgebra: Diagonal, I, diag, norm
 using MatrixAlgebraKit: qr_compact, svd_trunc, truncrank
 using StableRNGs: StableRNG
 using TensorAlgebra.MatrixAlgebra: MatrixAlgebra, truncdegen
-using Test: @test, @test_throws, @testset
+using Test: @test, @test_broken, @test_throws, @testset
 
 include("setup.jl")
-
-# JLArray refuses conversion to a pointer, so LAPACK-backed operations (MatrixAlgebraKit
-# factorizations, dense matrix functions) can't run on it.
-const lapack_arraytypes = filter(arrayt -> nameof(arrayt) !== :JLArray, arraytypes)
 
 elts = (Float32, Float64, ComplexF32, ComplexF64)
 
 @testset "TensorAlgebra.MatrixAlgebra (arraytype=$arrayt, elt=$elt)" for arrayt in
-        lapack_arraytypes,
+        arraytypes,
         elt in elts
 
     dev = adapt(arrayt)
+    if nameof(arrayt) === :JLArray
+        # LAPACK can't run on a JLArray, which refuses conversion to a pointer.
+        @test_broken (svd_trunc(dev(randn(elt, 6, 6)); trunc = truncrank(6)); true)
+        continue
+    end
+
     @testset "Truncate degenerate" begin
         s = Diagonal(real(elt)[2.0, 0.32, 0.3, 0.29, 0.01, 0.01])
         n = length(diag(s))

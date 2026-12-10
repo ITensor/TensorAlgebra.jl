@@ -4,14 +4,10 @@ using MatrixAlgebraKit: truncrank
 using TensorAlgebra: TensorAlgebra, contract, contractalign, eig_full, eig_vals, eigh_full,
     eigh_vals, left_null, left_orth, left_polar, lq_compact, lq_full, qr_compact, qr_full,
     right_null, right_orth, right_polar, svd_compact, svd_full, svd_trunc, svd_vals
-using Test: @test, @testset
+using Test: @test, @test_broken, @testset
 using TestExtras: @constinferred
 
 include("setup.jl")
-
-# JLArray refuses conversion to a pointer, so LAPACK-backed operations (MatrixAlgebraKit
-# factorizations, dense matrix functions) can't run on it.
-const lapack_arraytypes = filter(arrayt -> nameof(arrayt) !== :JLArray, arraytypes)
 
 # Matricize without permuting: the identity bipermutation for a split after `k` dimensions.
 splitperms(a, k) = (ntuple(identity, k), ntuple(i -> k + i, ndims(a) - k))
@@ -20,7 +16,7 @@ elts = (Float64, ComplexF64)
 
 # QR Decomposition
 # ----------------
-@testset "Full QR (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+@testset "Full QR (arraytype=$arrayt, eltype=$T)" for arrayt in arraytypes,
         T in elts
 
     dev = adapt(arrayt)
@@ -28,6 +24,12 @@ elts = (Float64, ComplexF64)
     labels_A = (:a, :b, :c, :d)
     labels_Q = (:b, :a)
     labels_R = (:d, :c)
+
+    if nameof(arrayt) === :JLArray
+        # LAPACK can't run on a JLArray, which refuses conversion to a pointer.
+        @test_broken (qr_full(A, labels_A, labels_Q, labels_R); true)
+        continue
+    end
 
     Acopy = copy(A)
     Q, R = @constinferred qr_full(A, labels_A, labels_Q, labels_R)
@@ -43,7 +45,7 @@ elts = (Float64, ComplexF64)
     @test A ≈ contractalign((:a, :b, :c, :d), Q, (:a, :b, :q), R, (:q, :c, :d))
 end
 
-@testset "Compact QR (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+@testset "Compact QR (arraytype=$arrayt, eltype=$T)" for arrayt in arraytypes,
         T in elts
 
     dev = adapt(arrayt)
@@ -51,6 +53,11 @@ end
     labels_A = (:a, :b, :c, :d)
     labels_Q = (:b, :a)
     labels_R = (:d, :c)
+
+    if nameof(arrayt) === :JLArray
+        @test_broken (qr_compact(A, labels_A, labels_Q, labels_R); true)
+        continue
+    end
 
     Acopy = copy(A)
     Q, R = @constinferred qr_compact(A, labels_A, labels_Q, labels_R)
@@ -62,7 +69,7 @@ end
 
 # LQ Decomposition
 # ----------------
-@testset "Full LQ (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+@testset "Full LQ (arraytype=$arrayt, eltype=$T)" for arrayt in arraytypes,
         T in elts
 
     dev = adapt(arrayt)
@@ -70,6 +77,11 @@ end
     labels_A = (:a, :b, :c, :d)
     labels_Q = (:d, :c)
     labels_L = (:b, :a)
+
+    if nameof(arrayt) === :JLArray
+        @test_broken (lq_full(A, labels_A, labels_L, labels_Q); true)
+        continue
+    end
 
     Acopy = copy(A)
     L, Q = @constinferred lq_full(A, labels_A, labels_L, labels_Q)
@@ -82,7 +94,7 @@ end
     @test A ≈ contractalign(labels_A, L, (labels_L..., :q), Q, (:q, labels_Q...))
 end
 
-@testset "Compact LQ (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+@testset "Compact LQ (arraytype=$arrayt, eltype=$T)" for arrayt in arraytypes,
         T in elts
 
     dev = adapt(arrayt)
@@ -90,6 +102,11 @@ end
     labels_A = (:a, :b, :c, :d)
     labels_Q = (:d, :c)
     labels_L = (:b, :a)
+
+    if nameof(arrayt) === :JLArray
+        @test_broken (lq_compact(A, labels_A, labels_L, labels_Q); true)
+        continue
+    end
 
     Acopy = copy(A)
     L, Q = @constinferred lq_compact(A, labels_A, labels_L, labels_Q)
@@ -102,7 +119,7 @@ end
 # Eigenvalue Decomposition
 # ------------------------
 @testset "Eigenvalue decomposition (arraytype=$arrayt, eltype=$T)" for arrayt in
-        lapack_arraytypes,
+        arraytypes,
         T in elts
 
     dev = adapt(arrayt)
@@ -110,6 +127,11 @@ end
     labels_A = (:a, :b, :c, :d)
     labels_V = (:b, :a)
     labels_V′ = (:d, :c)
+
+    if nameof(arrayt) === :JLArray
+        @test_broken (eig_full(A, labels_A, labels_V, labels_V′); true)
+        continue
+    end
 
     Acopy = copy(A)
     D, V = eig_full(A, labels_A, labels_V, labels_V′)
@@ -128,7 +150,7 @@ end
 end
 
 @testset "Hermitian eigenvalue decomposition (arraytype=$arrayt, eltype=$T)" for arrayt in
-        lapack_arraytypes,
+        arraytypes,
         T in elts
 
     dev = adapt(arrayt)
@@ -137,6 +159,11 @@ end
     labels_A = (:a, :b, :c, :d)
     labels_V = (:b, :a)
     labels_V′ = (:d, :c)
+
+    if nameof(arrayt) === :JLArray
+        @test_broken (eigh_full(A, labels_A, labels_V, labels_V′); true)
+        continue
+    end
 
     Acopy = copy(A)
     D, V = eigh_full(A, labels_A, labels_V, labels_V′)
@@ -156,7 +183,7 @@ end
 
 # Singular Value Decomposition
 # ----------------------------
-@testset "Full SVD (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+@testset "Full SVD (arraytype=$arrayt, eltype=$T)" for arrayt in arraytypes,
         T in elts
 
     dev = adapt(arrayt)
@@ -164,6 +191,11 @@ end
     labels_A = (:a, :b, :c, :d)
     labels_U = (:b, :a)
     labels_Vᴴ = (:d, :c)
+
+    if nameof(arrayt) === :JLArray
+        @test_broken (svd_full(A, labels_A, labels_U, labels_Vᴴ); true)
+        continue
+    end
 
     Acopy = copy(A)
     U, S, Vᴴ = @constinferred svd_full(A, labels_A, labels_U, labels_Vᴴ)
@@ -193,7 +225,7 @@ end
     @test size(U, 2) == 1
 end
 
-@testset "Compact SVD (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+@testset "Compact SVD (arraytype=$arrayt, eltype=$T)" for arrayt in arraytypes,
         T in elts
 
     dev = adapt(arrayt)
@@ -201,6 +233,11 @@ end
     labels_A = (:a, :b, :c, :d)
     labels_U = (:b, :a)
     labels_Vᴴ = (:d, :c)
+
+    if nameof(arrayt) === :JLArray
+        @test_broken (svd_compact(A, labels_A, labels_U, labels_Vᴴ); true)
+        continue
+    end
 
     Acopy = copy(A)
     U, S, Vᴴ = @constinferred svd_compact(A, labels_A, labels_U, labels_Vᴴ)
@@ -230,7 +267,7 @@ end
     @test size(U, 1) == 1 == size(Vᴴ, 1)
 end
 
-@testset "Truncated SVD (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+@testset "Truncated SVD (arraytype=$arrayt, eltype=$T)" for arrayt in arraytypes,
         T in elts
 
     dev = adapt(arrayt)
@@ -238,6 +275,11 @@ end
     labels_A = (:a, :b, :c, :d)
     labels_U = (:b, :a)
     labels_Vᴴ = (:d, :c)
+
+    if nameof(arrayt) === :JLArray
+        @test_broken (svd_compact(A, labels_A, labels_U, labels_Vᴴ); true)
+        continue
+    end
 
     # test truncated SVD
     Acopy = copy(A)
@@ -255,7 +297,7 @@ end
     @test ϵ ≈ last(Array(diag(S_untrunc)))
 end
 
-@testset "Nullspace (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+@testset "Nullspace (arraytype=$arrayt, eltype=$T)" for arrayt in arraytypes,
         T in elts
 
     dev = adapt(arrayt)
@@ -263,6 +305,11 @@ end
     labels_A = (:a, :b, :c, :d)
     labels_codomain = (:b, :a)
     labels_domain = (:d, :c)
+
+    if nameof(arrayt) === :JLArray
+        @test_broken (left_null(A, labels_A, labels_codomain, labels_domain); true)
+        continue
+    end
 
     Acopy = copy(A)
     N = @constinferred left_null(A, labels_A, labels_codomain, labels_domain)
@@ -300,7 +347,7 @@ end
     NN = contractalign((:n, :n′), Nᴴ, (:n, labels_domain...), Nᴴ, (:n′, labels_domain...))
 end
 
-@testset "Left polar (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+@testset "Left polar (arraytype=$arrayt, eltype=$T)" for arrayt in arraytypes,
         T in elts
 
     dev = adapt(arrayt)
@@ -308,6 +355,11 @@ end
     labels_A = (:a, :b, :c, :d)
     labels_W = (:b, :a)
     labels_P = (:d, :c)
+
+    if nameof(arrayt) === :JLArray
+        @test_broken (left_polar(A, labels_A, labels_W, labels_P); true)
+        continue
+    end
 
     Acopy = copy(A)
     W, P = left_polar(A, labels_A, labels_W, labels_P)
@@ -317,7 +369,7 @@ end
     @test size(W, 3) == min(size(A, 1) * size(A, 2), size(A, 3) * size(A, 4))
 end
 
-@testset "Right polar (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+@testset "Right polar (arraytype=$arrayt, eltype=$T)" for arrayt in arraytypes,
         T in elts
 
     dev = adapt(arrayt)
@@ -325,6 +377,11 @@ end
     labels_A = (:a, :b, :c, :d)
     labels_P = (:b, :a)
     labels_W = (:d, :c)
+
+    if nameof(arrayt) === :JLArray
+        @test_broken (right_polar(A, labels_A, labels_P, labels_W); true)
+        continue
+    end
 
     Acopy = copy(A)
     P, W = right_polar(A, labels_A, labels_P, labels_W)
@@ -334,7 +391,7 @@ end
     @test size(W, 1) == min(size(A, 1) * size(A, 2), size(A, 3) * size(A, 4))
 end
 
-@testset "Left orth (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+@testset "Left orth (arraytype=$arrayt, eltype=$T)" for arrayt in arraytypes,
         T in elts
 
     dev = adapt(arrayt)
@@ -342,6 +399,11 @@ end
     labels_A = (:a, :b, :c, :d)
     labels_W = (:b, :a)
     labels_P = (:d, :c)
+
+    if nameof(arrayt) === :JLArray
+        @test_broken (left_orth(A, labels_A, labels_W, labels_P); true)
+        continue
+    end
 
     Acopy = copy(A)
     W, P = left_orth(A, labels_A, labels_W, labels_P)
@@ -354,7 +416,7 @@ end
     @test A ≈ contractalign(labels_A, W, (labels_W..., :w), P, (:w, labels_P...))
 end
 
-@testset "Right orth (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+@testset "Right orth (arraytype=$arrayt, eltype=$T)" for arrayt in arraytypes,
         T in elts
 
     dev = adapt(arrayt)
@@ -362,6 +424,11 @@ end
     labels_A = (:a, :b, :c, :d)
     labels_P = (:b, :a)
     labels_W = (:d, :c)
+
+    if nameof(arrayt) === :JLArray
+        @test_broken (right_orth(A, labels_A, labels_P, labels_W); true)
+        continue
+    end
 
     Acopy = copy(A)
     P, W = right_orth(A, labels_A, labels_P, labels_W)
@@ -445,11 +512,16 @@ end
 # The permuted entry points must not mutate the caller's array, through the identity,
 # permuted-copy, and codomain/domain-swap matricizations alike.
 @testset "Permuted forms: input preserved, factors reconstruct (arraytype=$arrayt, eltype=$T)" for arrayt in
-        lapack_arraytypes,
+        arraytypes,
         T in elts
 
     dev = adapt(arrayt)
     A = dev(randn(T, 2, 3, 4))
+    if nameof(arrayt) === :JLArray
+        @test_broken (qr_compact(A, (1, 2), (3,)); true)
+        continue
+    end
+
     Acopy = copy(A)
     for (perm_codomain, perm_domain) in
         (((1, 2), (3,)), ((3, 1), (2,)), ((3,), (1, 2)), ((2,), (3, 1)))
