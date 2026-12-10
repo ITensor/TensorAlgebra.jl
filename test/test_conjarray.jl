@@ -97,8 +97,10 @@ end
     @test conjed(d) == conj(d)
     @test sum(conjed(d)) ≈ sum(conj(d))
     dz = conjed(copy(d))
-    @test fill!(dz, 0) === dz
-    @test iszero(parent(dz))
+    # GPUArrays' `fill!` kernel for a `Diagonal` of a device vector fails to compile on Julia 1.10.
+    fill_broken = arrayt !== Array && VERSION < v"1.11"
+    @test fill!(dz, 0) === dz broken = fill_broken
+    @test iszero(parent(dz)) broken = fill_broken
 
     # Contiguous and non-contiguous views, and a non-BLAS element type.
     a2_cpu = randn(ComplexF64, 6, 4)
