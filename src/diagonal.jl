@@ -55,12 +55,28 @@ function matricizeopview(
     return a
 end
 # A `{1,1}` unmatricize is the identity, so the result stays `Diagonal`.
-function unmatricize(
+function isoutputview(
+        ::typeof(unmatricize), m::Diagonal,
+        axes_codomain::Tuple{<:AbstractUnitRange}, axes_domain::Tuple{<:AbstractUnitRange}
+    )
+    return true
+end
+function unmatricizeview(
         m::Diagonal,
         axes_codomain::Tuple{<:AbstractUnitRange}, axes_domain::Tuple{<:AbstractUnitRange}
     )
     check_input(unmatricize, m, axes_codomain, axes_domain)
     return m
+end
+function unmatricize(
+        m::Diagonal,
+        axes_codomain::Tuple{<:AbstractUnitRange}, axes_domain::Tuple{<:AbstractUnitRange}
+    )
+    return unmatricizeview(m, axes_codomain, axes_domain)
+end
+# `similar(::Diagonal, ...)` keeps the storage type only for one or two dimensions.
+function allocate_output(::typeof(unmatricize), m::Diagonal, axes_codomain, axes_domain)
+    return similar(m.diag, eltype(m), (axes_codomain..., conj.(axes_domain)...))
 end
 # Any other split is not representable as a `Diagonal`. `similar(m, axes(m))` densifies while
 # keeping `m`'s array backend, where a plain `Array` would force the result onto the CPU.
