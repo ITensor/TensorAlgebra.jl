@@ -433,17 +433,23 @@ function unmatricize!(a_dest, m, ndims_codomain::Val)
 end
 
 # ================================  dense (reshape) hooks  ===================================
-# A `DenseArray` is matricized as a view, its reshape, when the dimensions are already in order and
-# there is no `conj`. Other arrays are copied by default, since their reshape is a wrapper that
-# `mul!` doesn't send to BLAS.
+# A `DenseArray` is matricized as a view: its reshape when the dimensions are already in order and
+# there is no `conj`, and the `transpose` of a reshape, or `adjoint` with `conj`, at the swapped
+# split. Other arrays are copied by default, since their reshape is a wrapper that `mul!` doesn't
+# send to BLAS.
 function isoutputview(
         ::typeof(matricizeop), op, a::DenseArray, perm_codomain, perm_domain
     )
-    return op === identity && isidentitybiperm(perm_codomain, perm_domain)
+    return op === identity && isidentitybiperm(perm_codomain, perm_domain) ||
+        isidentitybiperm(perm_domain, perm_codomain)
 end
 function matricizeopview(op, a::DenseArray, perm_codomain, perm_domain)
-    size_codomain, size_domain = bipartition(size(a), Val(length(perm_codomain)))
-    return reshape(a, (prod(size_codomain), prod(size_domain)))
+    length_codomain = prod(i -> size(a, i), perm_codomain; init = 1)
+    length_domain = prod(i -> size(a, i), perm_domain; init = 1)
+    op === identity && isidentitybiperm(perm_codomain, perm_domain) &&
+        return reshape(a, (length_codomain, length_domain))
+    m = reshape(a, (length_domain, length_codomain))
+    return isopconj(op) ? adjoint(m) : transpose(m)
 end
 function allocate_output(
         ::typeof(matricizeconj), isconj::Bool, a::AbstractArray, perm_codomain, perm_domain

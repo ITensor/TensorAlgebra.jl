@@ -1,3 +1,4 @@
+using LinearAlgebra: Adjoint, Transpose
 using StableRNGs: StableRNG
 using TensorAlgebra: TensorAlgebra, isoutputview, matricize, matricizeop, matricizeop!,
     matricizeopcopy, matricizeopview
@@ -22,22 +23,26 @@ end
     @test m ≈ matricize_ref(a, (1,), (2, 3))
     @test Base.mightalias(m, a)
 
-    # Every other bipermutation is a fresh permuted copy in matricized layout (no lazy
-    # wrappers), including the codomain/domain swap.
-    for (pc, pd) in (((2, 3), (1,)), ((3, 1), (2,)))
-        m = matricize(a, pc, pd)
-        @test m ≈ matricize_ref(a, pc, pd)
-        @test m isa Matrix
-        @test !Base.mightalias(m, a)
-    end
-    @test_throws ArgumentError matricize(a, (1,), (2,))
-
-    # `conj` cannot ride a view, so it copies even on the identity bipermutation.
-    m = matricizeop(conj, a, (1,), (2, 3))
-    @test m ≈ conj.(matricize_ref(a, (1,), (2, 3)))
-    @test !Base.mightalias(m, a)
+    # The codomain/domain swap is the `transpose` of a reshape, or its `adjoint` with `conj`.
+    m = matricize(a, (2, 3), (1,))
+    @test m ≈ matricize_ref(a, (2, 3), (1,))
+    @test m isa Transpose
+    @test Base.mightalias(m, a)
     m = matricizeop(conj, a, (2, 3), (1,))
     @test m ≈ conj.(matricize_ref(a, (2, 3), (1,)))
+    @test m isa Adjoint
+    @test Base.mightalias(m, a)
+
+    # Every other bipermutation is a fresh permuted copy in matricized layout.
+    m = matricize(a, (3, 1), (2,))
+    @test m ≈ matricize_ref(a, (3, 1), (2,))
+    @test m isa Matrix
+    @test !Base.mightalias(m, a)
+    @test_throws ArgumentError matricize(a, (1,), (2,))
+
+    # `conj` copies on the identity bipermutation, where the view would be a plain reshape.
+    m = matricizeop(conj, a, (1,), (2, 3))
+    @test m ≈ conj.(matricize_ref(a, (1,), (2, 3)))
     @test !Base.mightalias(m, a)
 end
 
@@ -49,11 +54,15 @@ end
     @test isoutputview(matricizeop, identity, a, (), (1, 2, 3))
     @test isoutputview(matricizeop, identity, a, (1, 2, 3), ())
 
-    # Not at a swap or an interleaving, which route through the gather branch instead.
-    @test !isoutputview(matricizeop, identity, a, (2, 3), (1,))
+    # At the codomain/domain swap it is a `transpose` or `adjoint` of a reshape, with or without
+    # `conj`.
+    @test isoutputview(matricizeop, identity, a, (2, 3), (1,))
+    @test isoutputview(matricizeop, conj, a, (2, 3), (1,))
+
+    # Not at an interleaving, which routes through the gather branch instead.
     @test !isoutputview(matricizeop, identity, a, (3, 1), (2,))
 
-    # And never with an operation folded in, since a reshape cannot carry a `conj`.
+    # And not with `conj` at the identity split, since a plain reshape cannot carry it.
     @test !isoutputview(matricizeop, conj, a, (1,), (2, 3))
 
     # A type without hooks declares nothing (fail-safe default) and has no aliasing form.
@@ -89,6 +98,10 @@ end
         m_copy = matricizeopcopy(identity, a, pc, pd)
         @test !Base.mightalias(m_copy, a)
         @test m_copy == matricize_ref(a, pc, pd)
+    end
+    # The swapped split's view and copy agree.
+    for op in (identity, conj)
+        @test matricizeopview(op, a, (2, 3), (1,)) == matricizeopcopy(op, a, (2, 3), (1,))
     end
     for (pc, pd) in (((2, 3), (1,)), ((3, 1), (2,)))
         m = matricizeopcopy(identity, a, pc, pd)
@@ -134,18 +147,18 @@ end
 @testset "view branch tracks source mutations, copy branch does not" begin
     rng = StableRNG(7)
 
-    # Identity-bipermutation view tracks an in-place update of `a`.
-    a = randn(rng, 2, 3, 4)
-    m = matricize(a, (1,), (2, 3))
-    a .= randn(rng, 2, 3, 4)
-    @test m ≈ matricize_ref(a, (1,), (2, 3))
-
-    # Permuted copies are independent of later updates to `a`.
-    for (pc, pd) in (((2, 3), (1,)), ((3, 1), (2,)))
+    # Views at the identity and swapped bipermutations track an in-place update of `a`.
+    for (pc, pd) in (((1,), (2, 3)), ((2, 3), (1,)))
         a = randn(rng, 2, 3, 4)
         m = matricize(a, pc, pd)
-        snapshot = copy(m)
-        a .= a .+ 1
-        @test m == snapshot
+        a .= randn(rng, 2, 3, 4)
+        @test m ≈ matricize_ref(a, pc, pd)
     end
+
+    # A permuted copy is independent of later updates to `a`.
+    a = randn(rng, 2, 3, 4)
+    m = matricize(a, (3, 1), (2,))
+    snapshot = copy(m)
+    a .= a .+ 1
+    @test m == snapshot
 end
