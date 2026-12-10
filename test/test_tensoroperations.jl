@@ -1,12 +1,16 @@
+using Adapt: adapt
 using TensorAlgebra:
     ContractAlgorithm, MatricizeContract, TensorOperationsContract, contract, contract!
 using TensorOperations:
     @tensor, DefaultAllocator, DefaultBackend, ManualAllocator, ncon, tensorcontract
 using Test: @inferred, @test, @testset
 
-@testset "tensorcontract" begin
-    A = randn(Float64, (3, 20, 5, 3, 4))
-    B = randn(Float64, (5, 6, 20, 3))
+include("setup.jl")
+
+@testset "tensorcontract (arraytype=$arrayt)" for arrayt in arraytypes
+    dev = adapt(arrayt)
+    A = dev(randn(Float64, (3, 20, 5, 3, 4)))
+    B = dev(randn(Float64, (5, 6, 20, 3)))
     C1 = @inferred tensorcontract(
         A, ((1, 4, 5), (2, 3)), false, B, ((3, 1), (2, 4)), false,
         ((1, 5, 3, 2, 4), ()), 1.0
@@ -27,14 +31,17 @@ end
 
 elts = (Float32, Float64, ComplexF32, ComplexF64)
 
-@testset "tensor network examples ($T)" for T in elts
+@testset "tensor network examples (arraytype=$arrayt, eltype=$T)" for arrayt in arraytypes,
+        T in elts
+
+    dev = adapt(arrayt)
     D1, D2, D3 = 30, 40, 20
     d1, d2 = 2, 3
-    A1 = rand(T, D1, d1, D2) .- 1 // 2
-    A2 = rand(T, D2, d2, D3) .- 1 // 2
-    rhoL = rand(T, D1, D1) .- 1 // 2
-    rhoR = rand(T, D3, D3) .- 1 // 2
-    H = rand(T, d1, d2, d1, d2) .- 1 // 2
+    A1 = dev(rand(T, D1, d1, D2) .- 1 // 2)
+    A2 = dev(rand(T, D2, d2, D3) .- 1 // 2)
+    rhoL = dev(rand(T, D1, D1) .- 1 // 2)
+    rhoR = dev(rand(T, D3, D3) .- 1 // 2)
+    H = dev(rand(T, d1, d2, d1, d2) .- 1 // 2)
 
     @tensor HrA12[a, s1, s2, c] :=
         rhoL[a, a'] * A1[a', t1, b] * A2[b, t2, c'] * rhoR[c', c] * H[s1, s2, t1, t2]
@@ -107,7 +114,8 @@ function generate_random_network(
     return sizes, indices
 end
 
-@testset "random contractions" begin
+@testset "random contractions (arraytype=$arrayt)" for arrayt in arraytypes
+    dev = adapt(arrayt)
     MAX_CONTRACTED_INDICES = 10
     MAX_OPEN_INDICES = 5
     MAX_DIM = 5
@@ -119,16 +127,20 @@ end
             rand(1:MAX_CONTRACTED_INDICES), rand(1:MAX_OPEN_INDICES), MAX_DIM,
             MAX_IND_PER_TENS
         )
-        tensors = map(splat(randn), sizes)
+        tensors = map(size -> dev(randn(size...)), sizes)
         result1 = ncon(tensors, indices)
         result2 = ncon(tensors, indices; backend = MatricizeContract())
         @test result1 ≈ result2
     end
 end
 
-@testset "TensorOperationsContract allocator ($T)" for T in elts
-    a1 = randn(T, 4, 5, 3)
-    a2 = randn(T, 3, 6)
+@testset "TensorOperationsContract allocator (arraytype=$arrayt, eltype=$T)" for arrayt in
+        arraytypes,
+        T in elts
+
+    dev = adapt(arrayt)
+    a1 = dev(randn(T, 4, 5, 3))
+    a2 = dev(randn(T, 3, 6))
     labels1 = (:i, :j, :k)
     labels2 = (:k, :l)
     ref, ref_labels = contract(a1, labels1, a2, labels2)

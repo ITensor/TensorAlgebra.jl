@@ -2,9 +2,13 @@ using Adapt: adapt
 using LinearAlgebra: Diagonal, dot, norm
 using TensorAlgebra: TensorAlgebra as TA, ConjArray, bipermutedimsopadd!, conjed, contract,
     contractalign, contractopadd!, contractopalign, matricize, permutedims, qr_compact
-using Test: @test, @test_throws, @testset
+using Test: @test, @test_broken, @test_throws, @testset
 
 include("setup.jl")
+
+# JLArray refuses conversion to a pointer, so LAPACK-backed operations (MatrixAlgebraKit
+# factorizations, dense matrix functions) can't run on it.
+const lapack_arraytypes = filter(arrayt -> nameof(arrayt) !== :JLArray, arraytypes)
 
 @testset "ConjArray (plain arrays, arraytype=$arrayt)" for arrayt in arraytypes
     dev = adapt(arrayt)
@@ -80,14 +84,17 @@ end
     @test similar(c, Float64, axes(c)) isa arrayt{Float64, 2}
 end
 
-@testset "ConjArray of views, Diagonal and non-BLAS element types" begin
-    a = randn(ComplexF64, 3, 4)
+@testset "ConjArray of views, Diagonal and non-BLAS element types (arraytype=$arrayt)" for arrayt in
+    arraytypes
+
+    dev = adapt(arrayt)
+    a = dev(randn(ComplexF64, 3, 4))
     c = conjed(a)
     @test sprint(show, c) == "conjed($(sprint(show, a)))"
     @test startswith(sprint(show, MIME"text/plain"(), c), "conjed of ")
 
-    d = Diagonal(randn(ComplexF64, 3))
-    m = randn(ComplexF64, 3, 3)
+    d = Diagonal(dev(randn(ComplexF64, 3)))
+    m = dev(randn(ComplexF64, 3, 3))
     @test dot(conjed(m), d) ≈ dot(conj(m), d)
     @test dot(d, conjed(m)) ≈ dot(d, conj(m))
     @test dot(conjed(d), m) ≈ dot(conj(d), m)
@@ -98,22 +105,24 @@ end
     @test iszero(parent(dz))
 
     # Contiguous and non-contiguous views, and a non-BLAS element type.
-    a2, b2 = randn(ComplexF64, 6, 4), randn(ComplexF64, 6, 4)
-    for (x, y) in (
-            (view(a2, :, 2:3), view(b2, :, 2:3)),
-            (view(a2, 1:2:5, :), view(b2, 2:2:6, :)),
-            (view(a2, 6:-1:1, 1), view(b2, :, 1)),
-            (big.(real(a2)), b2),
-        )
+    a2_cpu = randn(ComplexF64, 6, 4)
+    a2, b2 = dev(a2_cpu), dev(randn(ComplexF64, 6, 4))
+    views = (
+        (view(a2, :, 2:3), view(b2, :, 2:3)),
+        (view(a2, 1:2:5, :), view(b2, 2:2:6, :)),
+        (view(a2, 6:-1:1, 1), view(b2, :, 1)),
+    )
+    # Device arrays need an isbits element type, so `BigFloat` is only checked on the host.
+    nonblas = arrayt === Array ? ((big.(real(a2_cpu)), b2),) : ()
+    for (x, y) in (views..., nonblas...)
         @test dot(conjed(x), y) ≈ dot(conj(x), y)
         @test dot(y, conjed(x)) ≈ dot(y, conj(x))
         @test conjed(x) == conj(x)
     end
 end
 
-# CPU only, since the factorizations use LAPACK.
-@testset "factorizations of a ConjArray" begin
-    a = randn(ComplexF64, 2, 3, 4)
+@testset "factorizations of a ConjArray (arraytype=$arrayt)" for arrayt in lapack_arraytypes
+    a = adapt(arrayt)(randn(ComplexF64, 2, 3, 4))
     Q, R = qr_compact(conjed(a), (1, 2), (3,))
     Qe, Re = qr_compact(conj(a), (1, 2), (3,))
     @test Q ≈ Qe
@@ -203,11 +212,20 @@ end
         conj(a) * b
 end
 
-@testset "contraction of a lazy conjugate Diagonal allocates a Diagonal" begin
+@testset "contraction of a lazy conjugate Diagonal allocates a Diagonal (arraytype=$arrayt)" for arrayt in
+    arraytypes
+
+    dev = adapt(arrayt)
     # Allocation sees the parent, so a `Diagonal` pair still allocates a `Diagonal`.
-    d1 = Diagonal(randn(ComplexF64, 3))
-    d2 = Diagonal(randn(ComplexF64, 3))
-    r, _ = contract(conjed(d1), (:i, :j), d2, (:j, :k))
-    @test r isa Diagonal
-    @test r ≈ conj(d1) * d2
+    d1 = Diagonal(dev(randn(ComplexF64, 3)))
+    d2 = Diagonal(dev(randn(ComplexF64, 3)))
+    # On JLArray, the conjugated operand reaches LinearAlgebra's `mul!` into a `Diagonal`
+    # destination as a dense matrix, which scalar-indexes.
+    if nameof(arrayt) === :JLArray
+        @test_broken (contract(conjed(d1), (:i, :j), d2, (:j, :k)); true)
+    else
+        r, _ = contract(conjed(d1), (:i, :j), d2, (:j, :k))
+        @test r isa Diagonal
+        @test r ≈ conj(d1) * d2
+    end
 end

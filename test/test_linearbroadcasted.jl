@@ -1,12 +1,16 @@
+using Adapt: adapt
 using Base.Broadcast: Broadcast as BC
 using TensorAlgebra: TensorAlgebra as TA, linearbroadcasted
 using Test: @test, @test_throws, @testset
 
+include("setup.jl")
+
 @testset "LinearBroadcasted and Mul" begin
-    @testset "construction and materialization" begin
-        a = randn(ComplexF64, 3, 3)
-        b = randn(ComplexF64, 3, 3)
-        c = randn(ComplexF64, 3, 3)
+    @testset "construction and materialization (arraytype=$arrayt)" for arrayt in arraytypes
+        dev = adapt(arrayt)
+        a = dev(randn(ComplexF64, 3, 3))
+        b = dev(randn(ComplexF64, 3, 3))
+        c = dev(randn(ComplexF64, 3, 3))
 
         x = linearbroadcasted(*, 2, a)
         @test x ≡ TA.ScaledBroadcasted(2, a)
@@ -37,9 +41,10 @@ using Test: @test, @test_throws, @testset
         )
         @test copy(x) ≈ 2 * a * b + 3 * c
     end
-    @testset "tryflattenlinear" begin
-        a = randn(ComplexF64, 2, 2)
-        b = randn(ComplexF64, 2, 2)
+    @testset "tryflattenlinear (arraytype=$arrayt)" for arrayt in arraytypes
+        dev = adapt(arrayt)
+        a = dev(randn(ComplexF64, 2, 2))
+        b = dev(randn(ComplexF64, 2, 2))
 
         # Linear expressions convert successfully
         @test TA.tryflattenlinear(BC.broadcasted(*, 2, a)) ≡ linearbroadcasted(*, 2, a)
@@ -55,9 +60,10 @@ using Test: @test, @test_throws, @testset
         @test TA.tryflattenlinear(BC.broadcasted(exp, a)) === nothing
         @test TA.tryflattenlinear(BC.broadcasted(+, a, BC.broadcasted(exp, b))) === nothing
     end
-    @testset "flattenlinear" begin
-        a = randn(ComplexF64, 2, 2)
-        b = randn(ComplexF64, 2, 2)
+    @testset "flattenlinear (arraytype=$arrayt)" for arrayt in arraytypes
+        dev = adapt(arrayt)
+        a = dev(randn(ComplexF64, 2, 2))
+        b = dev(randn(ComplexF64, 2, 2))
 
         # Linear expressions convert successfully, matching `tryflattenlinear`
         @test TA.flattenlinear(BC.broadcasted(*, 2, a)) ≡ linearbroadcasted(*, 2, a)
@@ -70,8 +76,9 @@ using Test: @test, @test_throws, @testset
             BC.broadcasted(+, a, BC.broadcasted(exp, b))
         )
     end
-    @testset "linearbroadcasted algebra" begin
-        a = randn(ComplexF64, 3, 3)
+    @testset "linearbroadcasted algebra (arraytype=$arrayt)" for arrayt in arraytypes
+        dev = adapt(arrayt)
+        a = dev(randn(ComplexF64, 3, 3))
 
         # Scaling absorbs coefficients
         @test linearbroadcasted(*, 3, linearbroadcasted(*, 2, a)) ≡
@@ -85,7 +92,7 @@ using Test: @test, @test_throws, @testset
         @test linearbroadcasted(conj, linearbroadcasted(conj, a)) ≡ a
 
         # Subtraction
-        b = randn(ComplexF64, 3, 3)
+        b = dev(randn(ComplexF64, 3, 3))
         x = linearbroadcasted(-, a, b)
         @test copy(x) ≈ a - b
 
@@ -115,10 +122,11 @@ using Test: @test, @test_throws, @testset
         x = linearbroadcasted(conj, m)
         @test copy(x) ≈ conj(a) * conj(b)
     end
-    @testset "AddBroadcasted flattening" begin
-        a = randn(ComplexF64, 2, 2)
-        b = randn(ComplexF64, 2, 2)
-        c = randn(ComplexF64, 2, 2)
+    @testset "AddBroadcasted flattening (arraytype=$arrayt)" for arrayt in arraytypes
+        dev = adapt(arrayt)
+        a = dev(randn(ComplexF64, 2, 2))
+        b = dev(randn(ComplexF64, 2, 2))
+        c = dev(randn(ComplexF64, 2, 2))
 
         # AddBroadcasted + array flattens
         ab = linearbroadcasted(+, a, b)
@@ -134,9 +142,12 @@ using Test: @test, @test_throws, @testset
         x = linearbroadcasted(+, ab, cd)
         @test TA.addends(x) === (a, b, c, a)
     end
-    @testset "similar(::AddBroadcasted) with LinearBroadcasted addends" begin
-        a = randn(ComplexF64, 3, 4)
-        b = randn(ComplexF64, 3, 4)
+    @testset "similar(::AddBroadcasted) with LinearBroadcasted addends (arraytype=$arrayt)" for arrayt in
+        arraytypes
+
+        dev = adapt(arrayt)
+        a = dev(randn(ComplexF64, 3, 4))
+        b = dev(randn(ComplexF64, 3, 4))
 
         # Addends are ScaledBroadcasted, not AbstractArray
         lb = linearbroadcasted(+, linearbroadcasted(*, 2, a), linearbroadcasted(*, 3, b))
@@ -152,56 +163,63 @@ using Test: @test, @test_throws, @testset
         f = TA._compose_op(sqrt, conj)
         @test f isa ComposedFunction
     end
-    @testset "Broadcasted(::LinearBroadcasted) round-trip" begin
-        a = randn(ComplexF64, 3, 3)
-        b = randn(ComplexF64, 3, 3)
+    @testset "Broadcasted(::LinearBroadcasted) round-trip (arraytype=$arrayt)" for arrayt in
+        arraytypes
+
+        dev = adapt(arrayt)
+        a = dev(randn(ComplexF64, 3, 3))
+        b = dev(randn(ComplexF64, 3, 3))
 
         lb = linearbroadcasted(+, linearbroadcasted(*, 2, a), linearbroadcasted(conj, b))
         bc = BC.Broadcasted(lb)
         @test bc isa BC.Broadcasted
         @test copy(bc) ≈ 2a + conj(b)
     end
-    @testset "scaleadd! and copyto! with LinearBroadcasted" begin
-        a = randn(ComplexF64, 3, 3)
-        b = randn(ComplexF64, 3, 3)
+    @testset "scaleadd! and copyto! with LinearBroadcasted (arraytype=$arrayt)" for arrayt in
+        arraytypes
+
+        dev = adapt(arrayt)
+        a = dev(randn(ComplexF64, 3, 3))
+        b = dev(randn(ComplexF64, 3, 3))
 
         # scaleadd! with ScaledBroadcasted
-        dest = zeros(ComplexF64, 3, 3)
+        dest = dev(zeros(ComplexF64, 3, 3))
         TA.scaleadd!(dest, linearbroadcasted(*, 2, a), true, false)
         @test dest ≈ 2a
 
         # scaleadd! with AddBroadcasted
-        dest = zeros(ComplexF64, 3, 3)
+        dest = dev(zeros(ComplexF64, 3, 3))
         TA.scaleadd!(dest, linearbroadcasted(+, a, b), true, false)
         @test dest ≈ a + b
 
         # scaleadd! with a ConjBroadcasted
-        dest = zeros(ComplexF64, 3, 3)
+        dest = dev(zeros(ComplexF64, 3, 3))
         TA.scaleadd!(dest, linearbroadcasted(conj, a), true, false)
         @test dest ≈ conj(a)
 
         # scaleadd! with β accumulation
-        dest = ones(ComplexF64, 3, 3)
+        dest = dev(ones(ComplexF64, 3, 3))
         TA.scaleadd!(dest, linearbroadcasted(*, 2, a), 3, 1)
-        @test dest ≈ ones(ComplexF64, 3, 3) + 6a
+        @test dest ≈ dev(ones(ComplexF64, 3, 3)) + 6a
     end
-    @testset "0-dimensional permutedimsopadd!" begin
-        a = fill(3.0 + 2.0im)
-        dest = fill(1.0 + 0.0im)
+    @testset "0-dimensional permutedimsopadd! (arraytype=$arrayt)" for arrayt in arraytypes
+        dev = adapt(arrayt)
+        a = dev(fill(3.0 + 2.0im))
+        dest = dev(fill(1.0 + 0.0im))
         TA.permutedimsopadd!(dest, identity, a, (), 2, 3)
-        @test dest[] ≈ 3 * 1 + 2 * a[]
+        @test Array(dest)[] ≈ 3 * 1 + 2 * (3.0 + 2.0im)
 
-        dest = fill(0.0 + 0.0im)
+        dest = dev(fill(0.0 + 0.0im))
         TA.permutedimsopadd!(dest, conj, a, (), 1, 0)
-        @test dest[] ≈ conj(a[])
+        @test Array(dest)[] ≈ conj(3.0 + 2.0im)
     end
-    @testset "$wrap_permuted as a linear-broadcast leaf" for wrap_permuted in
-        (
-            TA.PermutedDims,
-            TA.PermutedDimsArray,
-        )
-        a = randn(3, 4)
-        b = randn(4, 3)
+    @testset "$wrap_permuted as a linear-broadcast leaf (arraytype=$arrayt)" for arrayt in
+            arraytypes,
+            wrap_permuted in (TA.PermutedDims, TA.PermutedDimsArray)
+
+        dev = adapt(arrayt)
+        a = dev(randn(3, 4))
+        b = dev(randn(4, 3))
         pd = wrap_permuted(b, (2, 1))   # presents b permuted to shape (3, 4)
         @test axes(pd) == (Base.OneTo(3), Base.OneTo(4))
         @test eltype(pd) == Float64

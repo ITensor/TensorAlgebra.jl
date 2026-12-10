@@ -1,19 +1,30 @@
+using Adapt: adapt
 using LinearAlgebra: Diagonal, I, diag, norm
 using MatrixAlgebraKit: qr_compact, svd_trunc, truncrank
 using StableRNGs: StableRNG
 using TensorAlgebra.MatrixAlgebra: MatrixAlgebra, truncdegen
 using Test: @test, @test_throws, @testset
 
+include("setup.jl")
+
+# JLArray refuses conversion to a pointer, so LAPACK-backed operations (MatrixAlgebraKit
+# factorizations, dense matrix functions) can't run on it.
+const lapack_arraytypes = filter(arrayt -> nameof(arrayt) !== :JLArray, arraytypes)
+
 elts = (Float32, Float64, ComplexF32, ComplexF64)
 
-@testset "TensorAlgebra.MatrixAlgebra (elt=$elt)" for elt in elts
+@testset "TensorAlgebra.MatrixAlgebra (arraytype=$arrayt, elt=$elt)" for arrayt in
+        lapack_arraytypes,
+        elt in elts
+
+    dev = adapt(arrayt)
     @testset "Truncate degenerate" begin
         s = Diagonal(real(elt)[2.0, 0.32, 0.3, 0.29, 0.01, 0.01])
         n = length(diag(s))
         rng = StableRNG(123)
         u, _ = qr_compact(randn(rng, elt, n, n); positive = true)
         v, _ = qr_compact(randn(rng, elt, n, n); positive = true)
-        a = u * s * v
+        a = dev(u * s * v)
 
         ũ, s̃, ṽ = svd_trunc(a; trunc = truncdegen(truncrank(n); atol = 0.1))
         @test size(ũ) == (n, n)
@@ -151,56 +162,67 @@ elts = (Float32, Float64, ComplexF32, ComplexF64)
         n = 4
         rng = StableRNG(123)
         B = randn(rng, elt, 2n, n)
-        A = B' * B
+        A = dev(B' * B)
         sqrtA = MatrixAlgebra.sqrth_safe(A)
         @test sqrtA * sqrtA ≈ A
         @test sqrtA ≈ sqrtA'
 
         invsqrtA = MatrixAlgebra.invsqrth_safe(A)
-        @test invsqrtA * sqrtA ≈ I(n)
+        @test Array(invsqrtA * sqrtA) ≈ I(n)
 
         # The paired form shares one eigendecomposition, so it has to agree with the
-        # separate calls, on both the dense and the `isdiag` fast paths.
+        # separate calls.
         P, Pinv = MatrixAlgebra.sqrth_invsqrth_safe(A)
         @test P ≈ sqrtA
         @test Pinv ≈ invsqrtA
-        Ddiag = Diagonal(rand(real(elt), n) .+ 1)
-        Pd, Pdinv = MatrixAlgebra.sqrth_invsqrth_safe(Matrix(Ddiag))
-        @test Pd ≈ MatrixAlgebra.sqrth_safe(Matrix(Ddiag))
-        @test Pdinv ≈ MatrixAlgebra.invsqrth_safe(Matrix(Ddiag))
 
         # Integer power: passes through without clamping affecting result.
         @test MatrixAlgebra.powh_safe(A, 2) ≈ A * A
 
-        # Diagonal-input dispatch path.
-        D = Diagonal(rand(real(elt), n))
-        @test MatrixAlgebra.sqrth_safe(D) ≈
-            MatrixAlgebra.pow_diag_safe(D, 1 // 2)
-
-        # `isdiag` fast-path: a dense matrix that happens to be diagonal-
-        # structured goes through `pow_diag_safe`, not `eigh_full`, and
-        # the result keeps the input's type (the clamped powers are written
-        # back onto a `copy` through `MAK.diagview`).
-        Mdiag = Matrix(D)
-        sqrtMdiag = MatrixAlgebra.powh_safe(Mdiag, 1 // 2)
-        @test sqrtMdiag isa Matrix
-        @test sqrtMdiag ≈ MatrixAlgebra.pow_diag_safe(D, 1 // 2)
-        @test MatrixAlgebra.pow_diag_safe(D, 1 // 2) isa Diagonal
-
-        # `pow_diag_safe` directly on a diagonal-structured `AbstractMatrix`.
-        @test MatrixAlgebra.pow_diag_safe(Mdiag, 1 // 2) ≈
-            MatrixAlgebra.pow_diag_safe(D, 1 // 2)
-
         # `pow_diag_safe` rejects non-diagonal inputs.
         @test_throws ArgumentError MatrixAlgebra.pow_diag_safe(A, 1 // 2)
-
-        # Positional-`tol` form and the in-place `pow_diag_safe!` kernel agree with
-        # the keyword form. Entries below `tol` clamp to zero.
-        Dc = Diagonal(real(elt)[4, 9, 0])
-        @test MatrixAlgebra.pow_diag_safe(Dc, 1 // 2, 1.0e-8) ==
-            Diagonal(real(elt)[2, 3, 0])
-        Dp = copy(Dc)
-        @test MatrixAlgebra.pow_diag_safe!(Dp, Dc, 1 // 2, 1.0e-8) === Dp
-        @test Dp == Diagonal(real(elt)[2, 3, 0])
     end
+end
+
+@testset "Diagonal paths of powh_safe (arraytype=$arrayt, elt=$elt)" for arrayt in
+        arraytypes,
+        elt in elts
+
+    dev = adapt(arrayt)
+    n = 4
+
+    # The paired form agrees with the separate calls on the `isdiag` fast path too.
+    Mddiag = dev(Matrix(Diagonal(rand(real(elt), n) .+ 1)))
+    Pd, Pdinv = MatrixAlgebra.sqrth_invsqrth_safe(Mddiag)
+    @test Pd ≈ MatrixAlgebra.sqrth_safe(Mddiag)
+    @test Pdinv ≈ MatrixAlgebra.invsqrth_safe(Mddiag)
+
+    # Diagonal-input dispatch path.
+    d = rand(real(elt), n)
+    D = Diagonal(dev(d))
+    @test MatrixAlgebra.sqrth_safe(D) ≈
+        MatrixAlgebra.pow_diag_safe(D, 1 // 2)
+
+    # `isdiag` fast-path: a dense matrix that happens to be diagonal-
+    # structured goes through `pow_diag_safe`, not `eigh_full`, and
+    # the result keeps the input's type (the clamped powers are written
+    # back onto a `copy` through `MAK.diagview`).
+    Mdiag = dev(Matrix(Diagonal(d)))
+    sqrtMdiag = MatrixAlgebra.powh_safe(Mdiag, 1 // 2)
+    @test sqrtMdiag isa arrayt{real(elt), 2}
+    @test sqrtMdiag ≈ MatrixAlgebra.pow_diag_safe(D, 1 // 2)
+    @test MatrixAlgebra.pow_diag_safe(D, 1 // 2) isa Diagonal
+
+    # `pow_diag_safe` directly on a diagonal-structured `AbstractMatrix`.
+    @test MatrixAlgebra.pow_diag_safe(Mdiag, 1 // 2) ≈
+        MatrixAlgebra.pow_diag_safe(D, 1 // 2)
+
+    # Positional-`tol` form and the in-place `pow_diag_safe!` kernel agree with
+    # the keyword form. Entries below `tol` clamp to zero.
+    Dc = Diagonal(dev(real(elt)[4, 9, 0]))
+    @test MatrixAlgebra.pow_diag_safe(Dc, 1 // 2, 1.0e-8) ==
+        Diagonal(dev(real(elt)[2, 3, 0]))
+    Dp = copy(Dc)
+    @test MatrixAlgebra.pow_diag_safe!(Dp, Dc, 1 // 2, 1.0e-8) === Dp
+    @test Dp == Diagonal(dev(real(elt)[2, 3, 0]))
 end

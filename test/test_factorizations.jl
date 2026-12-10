@@ -1,3 +1,4 @@
+using Adapt: adapt
 using LinearAlgebra: LinearAlgebra, Diagonal, I, diag, norm
 using MatrixAlgebraKit: truncrank
 using TensorAlgebra: TensorAlgebra, contract, contractalign, eig_full, eig_vals, eigh_full,
@@ -6,6 +7,12 @@ using TensorAlgebra: TensorAlgebra, contract, contractalign, eig_full, eig_vals,
 using Test: @test, @testset
 using TestExtras: @constinferred
 
+include("setup.jl")
+
+# JLArray refuses conversion to a pointer, so LAPACK-backed operations (MatrixAlgebraKit
+# factorizations, dense matrix functions) can't run on it.
+const lapack_arraytypes = filter(arrayt -> nameof(arrayt) !== :JLArray, arraytypes)
+
 # Matricize without permuting: the identity bipermutation for a split after `k` dimensions.
 splitperms(a, k) = (ntuple(identity, k), ntuple(i -> k + i, ndims(a) - k))
 
@@ -13,8 +20,11 @@ elts = (Float64, ComplexF64)
 
 # QR Decomposition
 # ----------------
-@testset "Full QR ($T)" for T in elts
-    A = randn(T, 5, 4, 3, 2)
+@testset "Full QR (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+        T in elts
+
+    dev = adapt(arrayt)
+    A = dev(randn(T, 5, 4, 3, 2))
     labels_A = (:a, :b, :c, :d)
     labels_Q = (:b, :a)
     labels_R = (:d, :c)
@@ -33,8 +43,11 @@ elts = (Float64, ComplexF64)
     @test A ≈ contractalign((:a, :b, :c, :d), Q, (:a, :b, :q), R, (:q, :c, :d))
 end
 
-@testset "Compact QR ($T)" for T in elts
-    A = randn(T, 2, 3, 4, 5) # compact only makes a difference for less columns
+@testset "Compact QR (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+        T in elts
+
+    dev = adapt(arrayt)
+    A = dev(randn(T, 2, 3, 4, 5)) # compact only makes a difference for less columns
     labels_A = (:a, :b, :c, :d)
     labels_Q = (:b, :a)
     labels_R = (:d, :c)
@@ -49,8 +62,11 @@ end
 
 # LQ Decomposition
 # ----------------
-@testset "Full LQ ($T)" for T in elts
-    A = randn(T, 2, 3, 4, 5)
+@testset "Full LQ (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+        T in elts
+
+    dev = adapt(arrayt)
+    A = dev(randn(T, 2, 3, 4, 5))
     labels_A = (:a, :b, :c, :d)
     labels_Q = (:d, :c)
     labels_L = (:b, :a)
@@ -66,8 +82,11 @@ end
     @test A ≈ contractalign(labels_A, L, (labels_L..., :q), Q, (:q, labels_Q...))
 end
 
-@testset "Compact LQ ($T)" for T in elts
-    A = randn(T, 5, 4, 3, 2) # compact only makes a difference for less rows
+@testset "Compact LQ (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+        T in elts
+
+    dev = adapt(arrayt)
+    A = dev(randn(T, 5, 4, 3, 2)) # compact only makes a difference for less rows
     labels_A = (:a, :b, :c, :d)
     labels_Q = (:d, :c)
     labels_L = (:b, :a)
@@ -82,8 +101,12 @@ end
 
 # Eigenvalue Decomposition
 # ------------------------
-@testset "Eigenvalue decomposition ($T)" for T in elts
-    A = randn(T, 4, 3, 4, 3) # needs to be square
+@testset "Eigenvalue decomposition (arraytype=$arrayt, eltype=$T)" for arrayt in
+        lapack_arraytypes,
+        T in elts
+
+    dev = adapt(arrayt)
+    A = dev(randn(T, 4, 3, 4, 3)) # needs to be square
     labels_A = (:a, :b, :c, :d)
     labels_V = (:b, :a)
     labels_V′ = (:d, :c)
@@ -104,9 +127,13 @@ end
     @test eltype(Dvals) <: Complex
 end
 
-@testset "Hermitian eigenvalue decomposition ($T)" for T in elts
+@testset "Hermitian eigenvalue decomposition (arraytype=$arrayt, eltype=$T)" for arrayt in
+        lapack_arraytypes,
+        T in elts
+
+    dev = adapt(arrayt)
     A = randn(T, 12, 12)
-    A = reshape(A + A', 4, 3, 4, 3)
+    A = dev(reshape(A + A', 4, 3, 4, 3))
     labels_A = (:a, :b, :c, :d)
     labels_V = (:b, :a)
     labels_V′ = (:d, :c)
@@ -129,8 +156,11 @@ end
 
 # Singular Value Decomposition
 # ----------------------------
-@testset "Full SVD ($T)" for T in elts
-    A = randn(T, 5, 4, 3, 2)
+@testset "Full SVD (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+        T in elts
+
+    dev = adapt(arrayt)
+    A = dev(randn(T, 5, 4, 3, 2))
     labels_A = (:a, :b, :c, :d)
     labels_U = (:b, :a)
     labels_Vᴴ = (:d, :c)
@@ -163,8 +193,11 @@ end
     @test size(U, 2) == 1
 end
 
-@testset "Compact SVD ($T)" for T in elts
-    A = randn(T, 5, 4, 3, 2)
+@testset "Compact SVD (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+        T in elts
+
+    dev = adapt(arrayt)
+    A = dev(randn(T, 5, 4, 3, 2))
     labels_A = (:a, :b, :c, :d)
     labels_U = (:b, :a)
     labels_Vᴴ = (:d, :c)
@@ -197,8 +230,11 @@ end
     @test size(U, 1) == 1 == size(Vᴴ, 1)
 end
 
-@testset "Truncated SVD ($T)" for T in elts
-    A = randn(T, 5, 4, 3, 2)
+@testset "Truncated SVD (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+        T in elts
+
+    dev = adapt(arrayt)
+    A = dev(randn(T, 5, 4, 3, 2))
     labels_A = (:a, :b, :c, :d)
     labels_U = (:b, :a)
     labels_Vᴴ = (:d, :c)
@@ -213,14 +249,17 @@ end
     @test A == Acopy # should not have altered initial array
     US, labels_US = contract(U, (labels_U..., :u), S, (:u, :v))
     A′ = contractalign(labels_A, US, labels_US, Vᴴ, (:v, labels_Vᴴ...))
-    @test norm(A - A′) ≈ S_untrunc[end]
+    @test norm(A - A′) ≈ last(Array(diag(S_untrunc)))
     @test size(S, 1) == size(S_untrunc, 1) - 1
     # `ϵ` is the 2-norm of the discarded singular values (here the single dropped value).
-    @test ϵ ≈ S_untrunc[end]
+    @test ϵ ≈ last(Array(diag(S_untrunc)))
 end
 
-@testset "Nullspace ($T)" for T in elts
-    A = randn(T, 5, 4, 3, 2)
+@testset "Nullspace (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+        T in elts
+
+    dev = adapt(arrayt)
+    A = dev(randn(T, 5, 4, 3, 2))
     labels_A = (:a, :b, :c, :d)
     labels_codomain = (:b, :a)
     labels_domain = (:d, :c)
@@ -245,7 +284,7 @@ end
         N,
         (labels_codomain..., :n′)
     )
-    @test NN ≈ LinearAlgebra.I
+    @test Array(NN) ≈ LinearAlgebra.I
 
     Nᴴ = @constinferred right_null(A, labels_A, labels_codomain, labels_domain)
     @test A == Acopy # should not have altered initial array
@@ -261,8 +300,11 @@ end
     NN = contractalign((:n, :n′), Nᴴ, (:n, labels_domain...), Nᴴ, (:n′, labels_domain...))
 end
 
-@testset "Left polar ($T)" for T in elts
-    A = randn(T, 2, 2, 2, 2)
+@testset "Left polar (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+        T in elts
+
+    dev = adapt(arrayt)
+    A = dev(randn(T, 2, 2, 2, 2))
     labels_A = (:a, :b, :c, :d)
     labels_W = (:b, :a)
     labels_P = (:d, :c)
@@ -275,8 +317,11 @@ end
     @test size(W, 3) == min(size(A, 1) * size(A, 2), size(A, 3) * size(A, 4))
 end
 
-@testset "Right polar ($T)" for T in elts
-    A = randn(T, 2, 2, 2, 2)
+@testset "Right polar (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+        T in elts
+
+    dev = adapt(arrayt)
+    A = dev(randn(T, 2, 2, 2, 2))
     labels_A = (:a, :b, :c, :d)
     labels_P = (:b, :a)
     labels_W = (:d, :c)
@@ -289,8 +334,11 @@ end
     @test size(W, 1) == min(size(A, 1) * size(A, 2), size(A, 3) * size(A, 4))
 end
 
-@testset "Left orth ($T)" for T in elts
-    A = randn(T, 2, 2, 2, 2)
+@testset "Left orth (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+        T in elts
+
+    dev = adapt(arrayt)
+    A = dev(randn(T, 2, 2, 2, 2))
     labels_A = (:a, :b, :c, :d)
     labels_W = (:b, :a)
     labels_P = (:d, :c)
@@ -306,8 +354,11 @@ end
     @test A ≈ contractalign(labels_A, W, (labels_W..., :w), P, (:w, labels_P...))
 end
 
-@testset "Right orth ($T)" for T in elts
-    A = randn(T, 2, 2, 2, 2)
+@testset "Right orth (arraytype=$arrayt, eltype=$T)" for arrayt in lapack_arraytypes,
+        T in elts
+
+    dev = adapt(arrayt)
+    A = dev(randn(T, 2, 2, 2, 2))
     labels_A = (:a, :b, :c, :d)
     labels_P = (:b, :a)
     labels_W = (:d, :c)
@@ -327,8 +378,9 @@ end
 # ---------------------
 # An identity tensor matricized along its codomain/domain partition is the
 # identity matrix.
-@testset "one ($T)" for T in elts
-    A = randn(T, 2, 3, 2, 3)
+@testset "one (arraytype=$arrayt, eltype=$T)" for arrayt in arraytypes, T in elts
+    dev = adapt(arrayt)
+    A = dev(randn(T, 2, 3, 2, 3))
     labels_A = (:a, :b, :c, :d)
     labels_cod = (:a, :b)
     labels_dom = (:c, :d)
@@ -341,7 +393,7 @@ end
     @test eltype(Id) === T
     @test typeof(Id) === typeof(A)
 
-    @test TensorAlgebra.matricize(Id, splitperms(Id, 2)...) ≈ I
+    @test Array(TensorAlgebra.matricize(Id, splitperms(Id, 2)...)) ≈ I
 
     # `Val`, perm, and label entries agree.
     @test TensorAlgebra.one(A, Val(2)) ≈ Id
@@ -351,22 +403,22 @@ end
     # domain (c, d) in the input layout. The result is permuted into the
     # canonical (cod, dom) order before matricizing, and the matricized form
     # is again the identity matrix.
-    B = randn(T, 2, 2, 2, 2)
+    B = dev(randn(T, 2, 2, 2, 2))
     labels_B = (:a, :c, :b, :d)
     Id_perm = TensorAlgebra.one(B, labels_B, labels_cod, labels_dom)
-    @test TensorAlgebra.matricize(Id_perm, splitperms(Id_perm, 2)...) ≈ I
+    @test Array(TensorAlgebra.matricize(Id_perm, splitperms(Id_perm, 2)...)) ≈ I
     # Perm- and biperm-tuple forms agree with the label form.
     @test TensorAlgebra.one(B, (1, 3), (2, 4)) ≈ Id_perm
 
     # In-place `one!` fills the identity into its argument and returns it.
-    C = randn(T, 2, 3, 2, 3)
+    C = dev(randn(T, 2, 3, 2, 3))
     Cret = @constinferred TensorAlgebra.one!(C, Val(2))
     @test Cret === C
-    @test TensorAlgebra.matricize(C, splitperms(C, 2)...) ≈ I
+    @test Array(TensorAlgebra.matricize(C, splitperms(C, 2)...)) ≈ I
     @test C ≈ TensorAlgebra.one(A, Val(2))
 
     # `unmatricize!` scatters a fused matrix back into an existing array.
-    D = randn(T, 2, 3, 2, 3)
+    D = dev(randn(T, 2, 3, 2, 3))
     Dmat = TensorAlgebra.matricize(D, splitperms(D, 2)...)
     E = similar(D)
     Eret = TensorAlgebra.unmatricize!(E, Dmat, Val(2))
@@ -376,9 +428,10 @@ end
 
 # Trace
 # -----
-@testset "tr ($T)" for T in elts
-    A = randn(T, 2, 3, 2, 3)
-    m = reshape(A, 6, 6)
+@testset "tr (arraytype=$arrayt, eltype=$T)" for arrayt in arraytypes, T in elts
+    dev = adapt(arrayt)
+    A = dev(randn(T, 2, 3, 2, 3))
+    m = reshape(Array(A), 6, 6)
     # The labels, bi-permutation, and codomain-rank forms all agree with the matrix trace of
     # the matricized map.
     @test TensorAlgebra.tr(A, (:i, :j, :ip, :jp), (:i, :j), (:ip, :jp)) ≈
@@ -391,8 +444,12 @@ end
 # ---------------------
 # The permuted entry points must not mutate the caller's array, through the identity,
 # permuted-copy, and codomain/domain-swap matricizations alike.
-@testset "Permuted forms: input preserved, factors reconstruct ($T)" for T in elts
-    A = randn(T, 2, 3, 4)
+@testset "Permuted forms: input preserved, factors reconstruct (arraytype=$arrayt, eltype=$T)" for arrayt in
+        lapack_arraytypes,
+        T in elts
+
+    dev = adapt(arrayt)
+    A = dev(randn(T, 2, 3, 4))
     Acopy = copy(A)
     for (perm_codomain, perm_domain) in
         (((1, 2), (3,)), ((3, 1), (2,)), ((3,), (1, 2)), ((2,), (3, 1)))
@@ -408,32 +465,34 @@ end
             U, S, Vᴴ = f(A, perm_codomain, perm_domain)
             U_mat = TensorAlgebra.matricize(U, splitperms(U, k)...)
             @test U_mat * S * TensorAlgebra.matricize(Vᴴ, splitperms(Vᴴ, 1)...) ≈ A_mat
-            @test U_mat' * U_mat ≈ I
+            @test Array(U_mat' * U_mat) ≈ I
         end
-        @test svd_vals(A, perm_codomain, perm_domain) ≈ LinearAlgebra.svdvals(A_mat)
+        @test Array(svd_vals(A, perm_codomain, perm_domain)) ≈
+            LinearAlgebra.svdvals(Array(A_mat))
         N_tensor = left_null(A, perm_codomain, perm_domain)
         N = TensorAlgebra.matricize(N_tensor, splitperms(N_tensor, k)...)
         @test norm(N' * A_mat) ≈ 0 atol = 1.0e-13
-        @test N' * N ≈ I
+        @test Array(N' * N) ≈ I
         Nᴴ_tensor = right_null(A, perm_codomain, perm_domain)
         Nᴴ = TensorAlgebra.matricize(Nᴴ_tensor, splitperms(Nᴴ_tensor, 1)...)
         @test norm(A_mat * Nᴴ') ≈ 0 atol = 1.0e-13
-        @test Nᴴ * Nᴴ' ≈ I
+        @test Array(Nᴴ * Nᴴ') ≈ I
         @test A == Acopy
     end
-    B = randn(T, 2, 3, 2, 3)
+    B = dev(randn(T, 2, 3, 2, 3))
     Bcopy = copy(B)
     for (perm_codomain, perm_domain) in
         (((1, 2), (3, 4)), ((3, 4), (1, 2)), ((2, 3), (4, 1)))
         B_perm = TensorAlgebra.bipermutedims(B, perm_codomain, perm_domain)
-        B_mat = Matrix(TensorAlgebra.matricize(B_perm, splitperms(B_perm, 2)...))
+        B_mat = copy(TensorAlgebra.matricize(B_perm, splitperms(B_perm, 2)...))
         D, V = eig_full(B, perm_codomain, perm_domain)
         V_mat = TensorAlgebra.matricize(V, splitperms(V, 2)...)
         @test B_mat * V_mat ≈ V_mat * D
         sortvals(v) = sort(v; by = x -> (real(x), imag(x)))
-        @test sortvals(eig_vals(B, perm_codomain, perm_domain)) ≈
-            sortvals(LinearAlgebra.eigvals(B_mat))
-        @test TensorAlgebra.tr(B, perm_codomain, perm_domain) ≈ LinearAlgebra.tr(B_mat)
+        @test sortvals(Array(eig_vals(B, perm_codomain, perm_domain))) ≈
+            sortvals(LinearAlgebra.eigvals(Array(B_mat)))
+        @test TensorAlgebra.tr(B, perm_codomain, perm_domain) ≈
+            LinearAlgebra.tr(Array(B_mat))
         @test B == Bcopy
     end
 end
