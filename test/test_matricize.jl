@@ -1,8 +1,11 @@
+using Adapt: adapt
 using LinearAlgebra: Adjoint, Transpose
 using StableRNGs: StableRNG
 using TensorAlgebra: TensorAlgebra, isoutputview, matricize, matricizeop, matricizeop!,
     matricizeopcopy, matricizeopview
 using Test: @test, @test_throws, @testset
+
+include("setup.jl")
 
 # Not an `AbstractArray`, so none of the dense hooks apply: checks the always-safe fallbacks.
 struct DummyArray end
@@ -15,8 +18,11 @@ function matricize_ref(a, perm_codomain, perm_domain)
     return reshape(a_perm, (nrow, ncol))
 end
 
-@testset "maybe-view matricize (eltype=$elt)" for elt in (Float64, ComplexF64)
-    a = randn(StableRNG(123), elt, 2, 3, 4)
+@testset "maybe-view matricize (arraytype=$arrayt, eltype=$elt)" for arrayt in arraytypes,
+        elt in (Float64, ComplexF64)
+
+    dev = adapt(arrayt)
+    a = dev(randn(StableRNG(123), elt, 2, 3, 4))
 
     # Identity bipermutation: correct values and a view aliasing `a`.
     m = matricize(a, (1,), (2, 3))
@@ -36,7 +42,7 @@ end
     # Every other bipermutation is a fresh permuted copy in matricized layout.
     m = matricize(a, (3, 1), (2,))
     @test m ≈ matricize_ref(a, (3, 1), (2,))
-    @test m isa Matrix
+    @test m isa arrayt{elt, 2}
     @test !Base.mightalias(m, a)
     @test_throws ArgumentError matricize(a, (1,), (2,))
 
@@ -46,8 +52,9 @@ end
     @test !Base.mightalias(m, a)
 end
 
-@testset "isoutputview" begin
-    a = randn(StableRNG(321), 2, 3, 4)
+@testset "isoutputview (arraytype=$arrayt)" for arrayt in arraytypes
+    dev = adapt(arrayt)
+    a = dev(randn(StableRNG(321), 2, 3, 4))
 
     # A dense reshape shares memory at the identity bipermutation.
     @test isoutputview(matricizeop, identity, a, (1,), (2, 3))
@@ -70,20 +77,21 @@ end
     @test_throws MethodError matricizeopview(identity, DummyArray(), (1,), (2,))
     # Only a `DenseArray` declares the reshape a view; a strided view of one does not, even in
     # codomain-then-domain order, and still matricizes correctly through the copy path.
-    a_view = view(a, :, :, :)
+    a_view = view(a, :, (1:2), :)
     @test !isoutputview(matricizeop, identity, a_view, (1,), (2, 3))
-    @test matricize(a_view, (1,), (2, 3)) == matricize(a, (1,), (2, 3))
+    @test matricize(a_view, (1,), (2, 3)) == matricize(copy(a_view), (1,), (2, 3))
 
     # Writes to the shared matricization are writes to `a`.
     m = matricizeopview(identity, a, (1,), (2, 3))
     @test m == matricize_ref(a, (1,), (2, 3))
-    m[1, 1] = 42
-    @test a[1, 1, 1] == 42
+    fill!(m, 42)
+    @test all(==(42), a)
 end
 
-@testset "isoutputview coherence" begin
+@testset "isoutputview coherence (arraytype=$arrayt)" for arrayt in arraytypes
+    dev = adapt(arrayt)
     rng = StableRNG(11)
-    a = randn(rng, 2, 3, 4)
+    a = dev(randn(rng, 2, 3, 4))
 
     # A declared share means `matricizeopview` (and so `matricize`) aliases `a`, while
     # `matricizeopcopy` never does.
@@ -123,12 +131,12 @@ end
 
     # Both destination branches of a consumer (`contractadd!`) behave: the shared-view route
     # for the identity destination bipermutation and the gather/scatter route otherwise.
-    a1 = randn(rng, 2, 3, 5)
-    a2 = randn(rng, 5, 3, 2)
+    a1 = dev(randn(rng, 2, 3, 5))
+    a2 = dev(randn(rng, 5, 3, 2))
     ref = TensorAlgebra.contractalign((:i, :j, :k, :l), a1, (:i, :j, :m), a2, (:m, :k, :l))
     for labels in ((:i, :j, :k, :l), (:k, :l, :i, :j), (:k, :i, :l, :j))
         perm = map(l -> findfirst(==(l), (:i, :j, :k, :l)), labels)
-        dest = randn(rng, map(d -> size(ref, d), perm)...)
+        dest = dev(randn(rng, map(d -> size(ref, d), perm)...))
         expected = permutedims(ref, perm) .+ 2.0 .* dest
         TensorAlgebra.contractadd!(
             dest,
@@ -144,19 +152,22 @@ end
     end
 end
 
-@testset "view branch tracks source mutations, copy branch does not" begin
+@testset "view branch tracks source mutations, copy branch does not (arraytype=$arrayt)" for arrayt in
+    arraytypes
+
+    dev = adapt(arrayt)
     rng = StableRNG(7)
 
     # Views at the identity and swapped bipermutations track an in-place update of `a`.
     for (pc, pd) in (((1,), (2, 3)), ((2, 3), (1,)))
-        a = randn(rng, 2, 3, 4)
+        a = dev(randn(rng, 2, 3, 4))
         m = matricize(a, pc, pd)
-        a .= randn(rng, 2, 3, 4)
+        a .= dev(randn(rng, 2, 3, 4))
         @test m ≈ matricize_ref(a, pc, pd)
     end
 
     # A permuted copy is independent of later updates to `a`.
-    a = randn(rng, 2, 3, 4)
+    a = dev(randn(rng, 2, 3, 4))
     m = matricize(a, (3, 1), (2,))
     snapshot = copy(m)
     a .= a .+ 1
