@@ -112,8 +112,13 @@ end
     cod = (Base.OneTo(2), Base.OneTo(3))
     dom = (Base.OneTo(2), Base.OneTo(3))
     M = project(raw, cod, dom)
-    @test unproject(M, Val(2)) == Array(raw)
-    @test unproject(M, Val(0)) == Array(raw)   # split is irrelevant for a dense array
+    # The split is irrelevant for a dense array.
+    for K in (2, 0)
+        a = unproject(M, Val(K))
+        @test Array(a) == Array(raw)
+        # `unproject` always returns an `Array`, so it moves a device array to the host.
+        @test a isa arrayt broken = arrayt !== Array
+    end
     @test isprojected(M, raw, Val(2))
 end
 
