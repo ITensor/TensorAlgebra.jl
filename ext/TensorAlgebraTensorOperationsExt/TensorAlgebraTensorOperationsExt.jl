@@ -46,7 +46,7 @@ end
 
 function TA.bipermutedimsconjadd!(
         algorithm::TensorOperationsPermute,
-        dest::AbstractArray, isconj::Bool, src::AbstractArray,
+        dest, isconj::Bool, src,
         perm_codomain, perm_domain, α::Number, β::Number
     )
     return TO.tensoradd!(

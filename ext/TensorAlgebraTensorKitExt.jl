@@ -187,17 +187,6 @@ function infer_aux_space_tensormap(
 end
 
 # ================================  bipermutedimsconjadd!  ===================================
-# Delegate to TensorKit's TensorOperations interface: `tensoradd!` realizes the permutation, the
-# data conjugation (via `adjoint` internally), and the `α`/`β` scaling in one call.
-function TensorAlgebra.bipermutedimsconjadd!(
-        algorithm::TensorAlgebra.TensorOperationsPermute,
-        dest::AbstractTensorMap, isconj::Bool, src::AbstractTensorMap,
-        perm_codomain, perm_domain, α::Number, β::Number
-    )
-    backend = @something algorithm.backend TO.DefaultBackend()
-    TO.tensoradd!(dest, src, (perm_codomain, perm_domain), isconj, α, β, backend)
-    return dest
-end
 function TensorAlgebra.default_algorithm(
         ::typeof(TensorAlgebra.bipermutedimsconjadd!),
         ::Type{<:Tuple{AbstractTensorMap, AbstractTensorMap}}
