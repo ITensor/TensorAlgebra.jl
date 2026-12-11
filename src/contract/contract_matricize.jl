@@ -27,7 +27,8 @@ function contractpermopadd!(
         isconj1, a1, biperm1_codomain, biperm1_domain,
         isconj2, a2, biperm2_codomain, biperm2_domain
     )
-    # The default is not passed on, so that matricize overloads without keywords still work.
+    # Released GradedArrays overloads of the matricize functions take no keywords, so pass `alg`
+    # only when one was chosen.
     permute_alg = algorithm.permute_alg
     kwargs = permute_alg isa DefaultPermuteAlgorithm ? (;) : (; alg = permute_alg)
     if swap
