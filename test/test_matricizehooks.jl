@@ -1,6 +1,9 @@
+using Adapt: adapt
 using LinearAlgebra: I
 using TensorAlgebra: TensorAlgebra as TA, MatricizeContract
 using Test: @test, @testset
+
+include("setup.jl")
 
 module MatricizeHooksTestUtils
     using TensorAlgebra: TensorAlgebra as TA
@@ -35,9 +38,12 @@ module MatricizeHooksTestUtils
 end
 using .MatricizeHooksTestUtils: MyArray
 
-@testset "MatricizeContract is the dense default" begin
-    a1 = randn(2, 2)
-    a2 = MyArray(randn(2, 2))
+@testset "MatricizeContract is the dense default (arraytype=$arrayt)" for arrayt in
+    arraytypes
+
+    dev = adapt(arrayt)
+    a1 = dev(randn(2, 2))
+    a2 = MyArray(dev(randn(2, 2)))
     @test MatricizeContract() ≡ MatricizeContract()
     @test TA.default_algorithm(TA.contract!, Tuple{typeof(a1), typeof(a1), typeof(a1)}) ≡
         MatricizeContract()
@@ -45,11 +51,12 @@ using .MatricizeHooksTestUtils: MyArray
         MatricizeContract()
 end
 
-@testset "the hooks thread through the unfold" begin
+@testset "the hooks thread through the unfold (arraytype=$arrayt)" for arrayt in arraytypes
+    dev = adapt(arrayt)
     # `one!` folds through the wrapper's hooks and must unfold through them too, not through
     # hooks re-derived from the fused matrix (here a plain `Matrix`, whose dense `unmatricize!`
     # would not know how to scatter into a `MyArray`).
-    A = MyArray(randn(3, 3))
+    A = MyArray(dev(randn(3, 3)))
     TA.one!(A, Val(1))
-    @test A.parent ≈ I
+    @test Array(A.parent) ≈ I
 end

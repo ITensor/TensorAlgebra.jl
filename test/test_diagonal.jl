@@ -1,12 +1,16 @@
 using Adapt: adapt
 using LinearAlgebra: Diagonal, diag
 using TensorAlgebra: TensorAlgebra
-using Test: @test, @test_throws, @testset
+using Test: @test, @test_broken, @test_throws, @testset
 
 include("setup.jl")
 
-@testset "Diagonal TensorAlgebra interface (eltype=$elt)" for elt in (Float64, ComplexF64)
-    d = Diagonal(elt[2, 3, 4])
+@testset "Diagonal TensorAlgebra interface (arraytype=$arrayt, eltype=$elt)" for arrayt in
+        arraytypes,
+        elt in (Float64, ComplexF64)
+
+    dev = adapt(arrayt)
+    d = Diagonal(dev(elt[2, 3, 4]))
 
     @testset "bipermutedims preserves Diagonal" begin
         b1 = TensorAlgebra.bipermutedims(d, (1,), (2,))
@@ -20,7 +24,7 @@ include("setup.jl")
     end
 
     @testset "permutedimsop applies the op to the data" begin
-        dz = Diagonal(elt <: Complex ? elt[1 + 2im, 3 - im, 2im] : elt[1, 3, 2])
+        dz = Diagonal(dev(elt <: Complex ? elt[1 + 2im, 3 - im, 2im] : elt[1, 3, 2]))
         p = TensorAlgebra.permutedimsop(conj, dz, (1,), (2,))
         @test p isa Diagonal
         @test p == conj(dz)
@@ -36,11 +40,11 @@ include("setup.jl")
     end
 
     @testset "scaleadd! accumulates onto a Diagonal" begin
-        dest = Diagonal(elt[1, 1, 1])
+        dest = Diagonal(dev(elt[1, 1, 1]))
         # `scaleadd!(dest, src, α, β)` computes `α * src + β * dest`.
         TensorAlgebra.scaleadd!(dest, d, elt(2), elt(1))
         @test dest isa Diagonal
-        @test dest == Diagonal(elt[5, 7, 9])
+        @test dest == Diagonal(dev(elt[5, 7, 9]))
     end
 
     @testset "matricize(1, 1) is the identity reshape" begin
@@ -55,12 +59,13 @@ include("setup.jl")
     end
 
     @testset "unmatricize densifies a genuine bond-split" begin
-        d4 = Diagonal(elt[1, 2, 3, 4])
+        d4_cpu = Diagonal(elt[1, 2, 3, 4])
+        d4 = Diagonal(dev(d4_cpu.diag))
         axes_codomain = (Base.OneTo(2), Base.OneTo(2))
         axes_domain = (Base.OneTo(4),)
         t = TensorAlgebra.unmatricize(d4, axes_codomain, axes_domain)
         @test !(t isa Diagonal)
-        @test t == reshape(Array(d4), 2, 2, 4)
+        @test t == dev(reshape(Array(d4_cpu), 2, 2, 4))
     end
 
     @testset "unmatricize errors on a mismatched {1,1} split" begin
@@ -69,7 +74,7 @@ include("setup.jl")
     end
 
     @testset "matrix functions preserve Diagonal" begin
-        dp = Diagonal(elt[4, 9, 16])
+        dp = Diagonal(dev(elt[4, 9, 16]))
         s = TensorAlgebra.sqrt(dp, ("i", "j"), ("i",), ("j",))
         @test s isa Diagonal
         @test s ≈ sqrt(dp)
@@ -79,7 +84,7 @@ include("setup.jl")
     end
 
     @testset "the matricize hooks cohere on the aliasing split" begin
-        dz = Diagonal(elt <: Complex ? elt[1 + 2im, 3 - im, 2im] : elt[1, 3, 2])
+        dz = Diagonal(dev(elt <: Complex ? elt[1 + 2im, 3 - im, 2im] : elt[1, 3, 2]))
         for op in (identity, conj), (pc, pd) in (((1,), (2,)), ((2,), (1,)))
             ref = TensorAlgebra.matricizeop(op, dz, pc, pd)
             if TensorAlgebra.isoutputview(TensorAlgebra.matricizeop, op, dz, pc, pd)
@@ -102,14 +107,14 @@ include("setup.jl")
         )
         @test !TensorAlgebra.isoutputview(TensorAlgebra.matricizeop, conj, dz, (1,), (2,))
 
-        dest = Diagonal(zeros(elt, 3))
-        src = Diagonal(elt[7, 8, 9])
+        dest = Diagonal(dev(zeros(elt, 3)))
+        src = Diagonal(dev(elt[7, 8, 9]))
         @test TensorAlgebra.unmatricize!(dest, src, Val(1)) === dest
         @test dest == src
     end
 
     @testset "one and one! preserve Diagonal" begin
-        Id = Diagonal(ones(elt, 3))
+        Id = Diagonal(dev(ones(elt, 3)))
         for got in (
                 TensorAlgebra.one(d, ("i", "j"), ("i",), ("j",)),
                 TensorAlgebra.one(d, Val(1)),
@@ -120,15 +125,15 @@ include("setup.jl")
             @test got == Id
         end
         # The allocating forms treat `d` as a shape prototype and leave it alone.
-        @test d == Diagonal(elt[2, 3, 4])
+        @test d == Diagonal(dev(elt[2, 3, 4]))
 
-        dfill = Diagonal(elt[5, 6, 7])
+        dfill = Diagonal(dev(elt[5, 6, 7]))
         @test TensorAlgebra.one!(dfill, Val(1)) === dfill
         @test dfill == Id
     end
 
     @testset "contract stays Diagonal on the matmul pattern, densifies otherwise" begin
-        d2 = Diagonal(elt[10, 20, 30])
+        d2 = Diagonal(dev(elt[10, 20, 30]))
         # One contracted leg: the matmul/endomorphism pattern stays Diagonal.
         c2, = TensorAlgebra.contract(d, ("i", "k"), d2, ("k", "j"))
         @test c2 isa Diagonal
@@ -139,6 +144,12 @@ include("setup.jl")
                 (("k", "i"), ("k", "j")),
                 (("k", "i"), ("j", "k")),
             )
+            # With exactly one operand transposed, the JLArray path reaches LinearAlgebra's
+            # `mul!` into a `Diagonal` destination with a dense operand, which scalar-indexes.
+            if nameof(arrayt) === :JLArray && (l1[1] == "k") != (l2[2] == "k")
+                @test_broken (TensorAlgebra.contract(d, l1, d2, l2); true)
+                continue
+            end
             ct, = TensorAlgebra.contract(d, l1, d2, l2)
             @test ct isa Diagonal
             @test ct ≈ d * d2
@@ -146,7 +157,7 @@ include("setup.jl")
         # Both legs contracted: a scalar.
         c0, = TensorAlgebra.contract(d, ("i", "j"), d2, ("i", "j"))
         @test ndims(c0) == 0
-        @test c0[] ≈ sum(diag(d) .* diag(d2))
+        @test Array(c0)[] ≈ sum(diag(d) .* diag(d2))
         # A destination bipermutation that groups both free legs on one side is a `{2,0}` map,
         # not representable as a `Diagonal`, so it densifies rather than erroring.
         cc = TensorAlgebra.contractpermopalign(
@@ -170,12 +181,12 @@ include("setup.jl")
         @test !(c4 isa Diagonal)
         @test ndims(c4) == 4
         # Diagonal times dense: densifies.
-        a = reshape(elt[1:9;], 3, 3)
+        a = dev(reshape(elt[1:9;], 3, 3))
         cda, = TensorAlgebra.contract(d, ("i", "k"), a, ("k", "j"))
         @test !(cda isa Diagonal)
         @test cda ≈ d * a
         # Mixed element types promote through the product.
-        dc = Diagonal(ComplexF64[1 + im, 2, 3im])
+        dc = Diagonal(dev(ComplexF64[1 + im, 2, 3im]))
         cmix, = TensorAlgebra.contract(d, ("i", "k"), dc, ("k", "j"))
         @test cmix isa Diagonal
         @test eltype(cmix) === ComplexF64

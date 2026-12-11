@@ -78,8 +78,8 @@ Base.axes(a::NotAnArray, d::Int) = axes(a.parent, d)
             end
         end
     end
-    @testset "permuteddims dispatch" begin
-        a = randn(2, 3, 4)
+    @testset "permuteddims dispatch (arraytype=$arrayt)" for arrayt in arraytypes
+        a = adapt(arrayt)(randn(2, 3, 4))
         # An `AbstractArray` gets a `Base.PermutedDimsArray` view.
         @test permuteddims(a, (3, 1, 2)) isa PermutedDimsArray
         @test permuteddims(a, (3, 1, 2)) == permutedims(a, (3, 1, 2))
@@ -236,25 +236,27 @@ Base.axes(a::NotAnArray, d::Int) = axes(a.parent, d)
             @test b_lazy ≈ b_eager
         end
     end
-    @testset "bipermutedimsopadd! 0-dim with β=0 must not read dest (eltype=$T)" for T in
-        (
-            Float64,
-            BigFloat,
-        )
+    @testset "bipermutedimsopadd! 0-dim with β=0 must not read dest (arraytype=$arrayt, eltype=$T)" for arrayt in
+            arraytypes,
+            T in (Float64, BigFloat)
+
+        # Device arrays need an isbits element type.
+        isbitstype(T) || arrayt === Array || continue
+        dev = adapt(arrayt)
         # With β=0, `dest` is write-only by BLAS convention; its contents need not be
         # defined. For element types whose `undef` storage is unreadable (e.g. mutable
         # `BigFloat`), reading the slot would throw `UndefRefError`.
-        src = fill(T(7))
+        src = dev(fill(T(7)))
         for op in (identity, conj)
-            dest = Array{T, 0}(undef)
+            dest = similar(src)
             bipermutedimsopadd!(dest, op, src, (), (), true, false)
-            @test dest[] == op(src[])
+            @test Array(dest)[] == op(T(7))
         end
         # With β nonzero, both reads and writes go through with the accumulating
         # semantics `dest = β * dest + α * op(src)`.
-        dest = fill(T(2))
+        dest = dev(fill(T(2)))
         bipermutedimsopadd!(dest, identity, src, (), (), T(3), T(5))
-        @test dest[] == 3 * 7 + 5 * 2
+        @test Array(dest)[] == 3 * 7 + 5 * 2
     end
     @testset "permutedims / permutedims! (out-of-place, arraytype=$arrayt)" for arrayt in
         arraytypes
@@ -300,8 +302,11 @@ Base.axes(a::NotAnArray, d::Int) = axes(a.parent, d)
     end
 end
 
-@testset "permute variants (eltype=$elt)" for elt in (Float64, ComplexF64)
-    a = randn(elt, 2, 3, 4)
+@testset "permute variants (arraytype=$arrayt, eltype=$elt)" for arrayt in arraytypes,
+        elt in (Float64, ComplexF64)
+
+    dev = adapt(arrayt)
+    a = dev(randn(elt, 2, 3, 4))
     pc, pd = (3, 1), (2,)
     perm = (pc..., pd...)
     α, β = elt(2), elt(3)
@@ -311,7 +316,7 @@ end
         @test permutedimsop(op, a, pc, pd) ≈ ref
         @test bipermutedimsop(op, a, pc, pd) ≈ ref
         dest = TensorAlgebra.allocate_output(permutedimsop, op, a, pc, pd)
-        @test dest isa Array{elt, 3}
+        @test dest isa arrayt{elt, 3}
         @test axes(dest) == axes(ref)
         @test TensorAlgebra.bipermutedimsopscale(op, a, pc, pd, 2) ≈ 2 * ref
         b = TensorAlgebra.bipermutedimsopscale(op, a, pc, pd, im)
@@ -320,7 +325,7 @@ end
         b! = zero(b)
         TensorAlgebra.bipermutedimsopscale!(b!, op, a, pc, pd, im)
         @test b! ≈ b
-        c = randn(elt, size(ref))
+        c = dev(randn(elt, size(ref)))
         s = TensorAlgebra.bipermutedimsopadd(c, op, a, pc, pd, 2, im)
         @test eltype(s) === complex(elt)
         @test s ≈ im * c + 2 * ref
@@ -329,11 +334,11 @@ end
                 dest -> permutedimsop!(dest, op, a, pc, pd),
                 dest -> bipermutedimsop!(dest, op, a, pc, pd),
             )
-            dest = zeros(elt, size(ref))
+            dest = dev(zeros(elt, size(ref)))
             @test f!(dest) === dest
             @test dest ≈ ref
         end
-        dest = randn(elt, size(ref))
+        dest = dev(randn(elt, size(ref)))
         expected = α * ref + β * dest
         @test permutedimsopadd!(dest, op, a, pc, pd, α, β) ≈ expected
     end
@@ -342,7 +347,7 @@ end
             dest -> permutedimsadd!(dest, a, pc, pd, α, β),
             dest -> bipermutedimsadd!(dest, a, pc, pd, α, β),
         )
-        dest = randn(elt, size(ref))
+        dest = dev(randn(elt, size(ref)))
         expected = α * ref + β * dest
         @test f!(dest) ≈ expected
     end
