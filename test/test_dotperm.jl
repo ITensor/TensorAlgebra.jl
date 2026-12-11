@@ -1,3 +1,4 @@
+using Adapt: adapt
 using LinearAlgebra: dot, norm
 using StableRNGs: StableRNG
 using TensorAlgebra: TensorAlgebra, dotperm
@@ -5,10 +6,15 @@ using TensorKit: TensorKit, FermionParity, Rep, SU₂, U₁, Vect, randn, ←, �
 using TensorOperations: TensorOperations
 using Test: @test, @test_throws, @testset
 
-@testset "dotperm dense (eltype=$elt)" for elt in (Float64, ComplexF64)
+include("setup.jl")
+
+@testset "dotperm dense (arraytype=$arrayt, eltype=$elt)" for arrayt in arraytypes,
+        elt in (Float64, ComplexF64)
+
+    dev = adapt(arrayt)
     rng = StableRNG(123)
-    a = randn(rng, elt, 2, 3, 4)
-    b = randn(rng, elt, 3, 4, 2)
+    a = dev(randn(rng, elt, 2, 3, 4))
+    b = dev(randn(rng, elt, 3, 4, 2))
     @test dotperm(a, a, (1, 2, 3)) ≈ norm(a)^2
     @test dotperm(a, b, (3, 1, 2)) ≈ dot(a, permutedims(b, (3, 1, 2)))
     @test dotperm(a, b, [3, 1, 2]) ≈ dot(a, permutedims(b, (3, 1, 2)))
@@ -19,9 +25,9 @@ using Test: @test, @test_throws, @testset
     @test_throws ArgumentError dotperm(a, b, (3, 1, 1))
     @test_throws ArgumentError dotperm(a, b, (3, 1, 4))
     @test_throws ArgumentError dotperm(a, vec(b), (3, 1, 2))
-    @test_throws DimensionMismatch dotperm(a, zeros(elt, 3, 4, 3), (3, 1, 2))
-    @test_throws DimensionMismatch dotperm(a, zeros(elt, 4, 3, 2), (3, 1, 2))
-    @test dotperm(fill(elt(2)), fill(elt(3)), ()) == 6
+    @test_throws DimensionMismatch dotperm(a, dev(zeros(elt, 3, 4, 3)), (3, 1, 2))
+    @test_throws DimensionMismatch dotperm(a, dev(zeros(elt, 4, 3, 2)), (3, 1, 2))
+    @test dotperm(dev(fill(elt(2))), dev(fill(elt(3))), ()) == 6
 end
 
 @testset "dotperm TensorKit (sector=$sector, eltype=$elt)" for sector in (U₁, SU₂),
@@ -57,11 +63,12 @@ end
     @test dotperm(a, b_permuted, (2, 1, 3)) ≈ dot(a, b)
 end
 
-@testset "labeled dot" begin
+@testset "labeled dot (arraytype=$arrayt)" for arrayt in arraytypes
+    dev = adapt(arrayt)
     @test TensorAlgebra.dot !== dot
     rng = StableRNG(321)
-    a = randn(rng, ComplexF64, 2, 3, 4)
-    b = randn(rng, ComplexF64, 3, 4, 2)
+    a = dev(randn(rng, ComplexF64, 2, 3, 4))
+    b = dev(randn(rng, ComplexF64, 3, 4, 2))
     expected = dot(a, permutedims(b, (3, 1, 2)))
     @test TensorAlgebra.dot(a, (:i, :j, :k), b, (:j, :k, :i)) ≈ expected
     @test TensorAlgebra.dot(a, [10, 20, 30], b, [20, 30, 10]) ≈ expected
@@ -76,10 +83,10 @@ end
     @test_throws DimensionMismatch TensorAlgebra.dot(
         a,
         (:i, :j, :k),
-        zeros(ComplexF64, 4, 3, 2),
+        dev(zeros(ComplexF64, 4, 3, 2)),
         (:j, :k, :i)
     )
-    @test TensorAlgebra.dot([1 2; 3 4], (:i, :j), [5 6; 7 8], (:j, :i)) == 69
+    @test TensorAlgebra.dot(dev([1 2; 3 4]), (:i, :j), dev([5 6; 7 8]), (:j, :i)) == 69
 end
 
 @testset "labeled dot fermionic TensorKit rebasing" begin

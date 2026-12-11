@@ -1,11 +1,18 @@
+using Adapt: adapt
 using StableRNGs: StableRNG
 using TensorAlgebra: TensorAlgebra as TA
 using Test: @test, @testset
 
-@testset "conj forms match the op forms (eltype=$elt)" for elt in (Float64, ComplexF64)
+include("setup.jl")
+
+@testset "conj forms match the op forms (arraytype=$arrayt, eltype=$elt)" for arrayt in
+        arraytypes,
+        elt in (Float64, ComplexF64)
+
+    dev = adapt(arrayt)
     rng = StableRNG(1234)
-    a = randn(rng, elt, 2, 3, 4)
-    b = randn(rng, elt, 4, 3, 2)
+    a = dev(randn(rng, elt, 2, 3, 4))
+    b = dev(randn(rng, elt, 4, 3, 2))
     pc, pd = (3, 2), (1,)
     @testset "isconj=$isconj" for isconj in (false, true)
         op = isconj ? conj : identity
@@ -45,7 +52,7 @@ using Test: @test, @testset
                 TA.matricizeopview(op, a, (1, 2), (3,))
         end
 
-        a2 = randn(rng, elt, 4, 5)
+        a2 = dev(randn(rng, elt, 4, 5))
         ref, labels_ref = TA.contractop(op, a, (:i, :j, :k), conj, a2, (:k, :l))
         c, labels = TA.contractconj(isconj, a, (:i, :j, :k), true, a2, (:k, :l))
         @test c ≈ ref
@@ -61,7 +68,7 @@ using Test: @test, @testset
         ) ≈
             permutedims(ref, (3, 1, 2))
         dest = TA.contractconj!(
-            zeros(elt, 5, 2, 3), (:l, :i, :j), isconj, a, (:i, :j, :k), true, a2,
+            dev(zeros(elt, 5, 2, 3)), (:l, :i, :j), isconj, a, (:i, :j, :k), true, a2,
             (:k, :l)
         )
         @test dest ≈ permutedims(ref, (3, 1, 2))
@@ -77,11 +84,11 @@ using Test: @test, @testset
         @test TA.contractpermconjscalealign(
             (3, 1), (2,), isconj, a, p1..., true, a2, p2..., im
         ) ≈ im * permutedims(ref, (3, 1, 2))
-        dest = zeros(complex(elt), 5, 2, 3)
+        dest = dev(zeros(complex(elt), 5, 2, 3))
         TA.contractpermconjscale!(dest, (3, 1), (2,), isconj, a, p1..., true, a2, p2..., im)
         @test dest ≈ im * permutedims(ref, (3, 1, 2))
         dest = TA.contractpermconj!(
-            zeros(elt, 5, 2, 3), (3, 1), (2,), isconj, a, p1..., true, a2, p2...
+            dev(zeros(elt, 5, 2, 3)), (3, 1), (2,), isconj, a, p1..., true, a2, p2...
         )
         @test dest ≈ permutedims(ref, (3, 1, 2))
         dest = TA.contractpermconjadd!(
