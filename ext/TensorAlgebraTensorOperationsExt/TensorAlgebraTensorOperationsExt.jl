@@ -1,14 +1,12 @@
 module TensorAlgebraTensorOperationsExt
 
-using TensorAlgebra: TensorAlgebra as TA, TensorOperationsContract, TensorOperationsPermute
+using TensorAlgebra: TensorAlgebra as TA, TensorOperationsContract
 using TensorOperations: TensorOperations as TO
 
-# `TensorOperationsContract` and `TensorOperationsPermute` store `nothing` to mean
-# "TensorOperations' default"; resolve those here, where the defaults can be named.
-for Algorithm in (:TensorOperationsContract, :TensorOperationsPermute)
-    @eval function backend(algorithm::$Algorithm)
-        return @something algorithm.backend TO.DefaultBackend()
-    end
+# `TensorOperationsContract` stores `nothing` to mean "TensorOperations' default"; resolve those
+# here, where the defaults can be named.
+function backend(algorithm::TensorOperationsContract)
+    return @something algorithm.backend TO.DefaultBackend()
 end
 function allocator(algorithm::TensorOperationsContract)
     return @something algorithm.allocator TO.DefaultAllocator()
@@ -21,8 +19,24 @@ function TA.ContractAlgorithm(backend::TO.AbstractBackend, allocator)
     return TensorOperationsContract(; backend, allocator)
 end
 
-# Using TensorOperations backends as TensorAlgebra implementations
-# ----------------------------------------------------------------
+# Using TensorOperations backends as TensorAlgebra backends
+# ---------------------------------------------------------
+
+function tensorcontract!(
+        backend, allocator,
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        isconj1::Bool, a1, perm1_codomain, perm1_domain,
+        isconj2::Bool, a2, perm2_codomain, perm2_domain,
+        α::Number, β::Number
+    )
+    return TO.tensorcontract!(
+        a_dest,
+        a1, Tuple.((perm1_codomain, perm1_domain)), isconj1,
+        a2, Tuple.((perm2_codomain, perm2_domain)), isconj2,
+        Tuple.((perm_dest_codomain, perm_dest_domain)),
+        α, β, backend, allocator
+    )
+end
 
 function TA.contractpermopadd!(
         algorithm::TensorOperationsContract,
@@ -31,27 +45,82 @@ function TA.contractpermopadd!(
         op2, a2, perm2_codomain, perm2_domain,
         α::Number, β::Number
     )
-    permblocks1 = Tuple.((perm1_codomain, perm1_domain))
-    permblocks2 = Tuple.((perm2_codomain, perm2_domain))
-    permblocks_dest = Tuple.((perm_dest_codomain, perm_dest_domain))
-    conj1 = op1 === conj
-    conj2 = op2 === conj
-    a1′ = (op1 === identity || op1 === conj) ? a1 : op1.(a1)
-    a2′ = (op2 === identity || op2 === conj) ? a2 : op2.(a2)
-    return TO.tensorcontract!(
-        a_dest, a1′, permblocks1, conj1, a2′, permblocks2, conj2,
-        permblocks_dest, α, β, backend(algorithm), allocator(algorithm)
+    return tensorcontract!(
+        backend(algorithm), allocator(algorithm),
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        TA.isopconj(op1), a1, perm1_codomain, perm1_domain,
+        TA.isopconj(op2), a2, perm2_codomain, perm2_domain,
+        α, β
     )
 end
 
-function TA.bipermutedimsconjadd!(
-        algorithm::TensorOperationsPermute,
-        dest, isconj::Bool, src,
-        perm_codomain, perm_domain, α::Number, β::Number
+function TA.directpermute!(
+        backend::TO.AbstractBackend,
+        dest, isconj::Bool, src, perm_codomain, perm_domain, α::Number, β::Number
     )
     return TO.tensoradd!(
-        dest, src, Tuple.((perm_codomain, perm_domain)), isconj, α, β, backend(algorithm)
+        dest, src, Tuple.((perm_codomain, perm_domain)), isconj, α, β, backend
     )
+end
+
+# Each TensorOperations backend implements the contraction method it uses. `DefaultBackend` lets
+# TensorOperations choose, so it is accepted by both.
+for Backend in (:DefaultBackend, :StridedBLAS, :BaseCopy, :BaseView)
+    @eval function TA.matricizecontract!(
+            backend::TO.$Backend, permute_alg,
+            a_dest, perm_dest_codomain, perm_dest_domain,
+            isconj1::Bool, a1, perm1_codomain, perm1_domain,
+            isconj2::Bool, a2, perm2_codomain, perm2_domain,
+            α::Number, β::Number
+        )
+        permute_alg === TA.DefaultAlgorithm() || throw(
+            ArgumentError(
+                "`permute_alg` can't be set with the backend `$backend`, which permutes itself"
+            )
+        )
+        return tensorcontract!(
+            backend, TO.DefaultAllocator(),
+            a_dest, perm_dest_codomain, perm_dest_domain,
+            isconj1, a1, perm1_codomain, perm1_domain,
+            isconj2, a2, perm2_codomain, perm2_domain,
+            α, β
+        )
+    end
+end
+for Backend in (:DefaultBackend, :StridedNative, :TBLISBackend, :cuTENSORBackend)
+    @eval function TA.directcontract!(
+            backend::TO.$Backend,
+            a_dest, perm_dest_codomain, perm_dest_domain,
+            isconj1::Bool, a1, perm1_codomain, perm1_domain,
+            isconj2::Bool, a2, perm2_codomain, perm2_domain,
+            α::Number, β::Number
+        )
+        return tensorcontract!(
+            backend, TO.DefaultAllocator(),
+            a_dest, perm_dest_codomain, perm_dest_domain,
+            isconj1, a1, perm1_codomain, perm1_domain,
+            isconj2, a2, perm2_codomain, perm2_domain,
+            α, β
+        )
+    end
+end
+
+# A backend passed without an algorithm selects the method it uses. For `DefaultBackend`, ask
+# TensorOperations which backend it would use for these arrays.
+for Backend in (:StridedNative, :TBLISBackend, :cuTENSORBackend)
+    @eval function TA.default_contract_algorithm(
+            backend::TO.$Backend,
+            args::Tuple;
+            kwargs...
+        )
+        return TA.DirectContract(; backend, kwargs...)
+    end
+end
+function TA.default_contract_algorithm(::TO.DefaultBackend, args::Tuple; kwargs...)
+    backend = TO.select_backend(TO.tensorcontract!, args...)
+    backend isa TO.NoBackend &&
+        return TA.MatricizeContract(; backend = TO.DefaultBackend(), kwargs...)
+    return TA.default_contract_algorithm(backend, args; kwargs...)
 end
 
 # Using TensorAlgebra implementations as TensorOperations backends

@@ -1,6 +1,7 @@
 using Adapt: adapt
 using StridedViews: StridedView, isstrided
-using TensorAlgebra: TensorAlgebra, ConjBroadcasted, PermutedDims, add!, bipermutedimsadd!,
+using TensorAlgebra: TensorAlgebra, ConjBroadcasted, DefaultAlgorithm, DirectContract,
+    DirectPermute, MatricizeContract, NativeBackend, PermutedDims, add!, bipermutedimsadd!,
     bipermutedimsop, bipermutedimsop!, bipermutedimsopadd!, permuteddims, permutedimsadd!,
     permutedimsop, permutedimsop!, permutedimsopadd!, scaleadd!
 using Test: @test, @test_throws, @testset
@@ -353,63 +354,72 @@ end
     end
 end
 
-# Counts its calls and otherwise permutes with `NativePermute`.
-struct CountingPermute <: TensorAlgebra.PermuteAlgorithm
+# Counts its calls and otherwise permutes with `NativeBackend`.
+struct CountingBackend
     ncalls::Base.RefValue{Int}
 end
-CountingPermute() = CountingPermute(Ref(0))
-function TensorAlgebra.bipermutedimsconjadd!(
-        alg::CountingPermute, dest, isconj::Bool, src, perm_codomain, perm_domain,
+CountingBackend() = CountingBackend(Ref(0))
+function TensorAlgebra.directpermute!(
+        backend::CountingBackend, dest, isconj::Bool, src, perm_codomain, perm_domain,
         α::Number, β::Number
     )
-    alg.ncalls[] += 1
-    return TensorAlgebra.bipermutedimsconjadd!(
-        TensorAlgebra.NativePermute(), dest, isconj, src, perm_codomain, perm_domain, α, β
+    backend.ncalls[] += 1
+    return TensorAlgebra.directpermute!(
+        NativeBackend(), dest, isconj, src, perm_codomain, perm_domain, α, β
     )
 end
 
-@testset "permute algorithms (arraytype=$arrayt)" for arrayt in arraytypes
+@testset "permute algorithms and backends (arraytype=$arrayt)" for arrayt in arraytypes
     dev = adapt(arrayt)
     a = dev(randn(ComplexF64, 2, 3, 4))
     expected = permutedims(Array(a), (3, 1, 2))
+    f = TensorAlgebra.bipermutedimsconjadd!
+    @test TensorAlgebra.select_algorithm(f, nothing, (a, a)) === DirectPermute()
+    @test TensorAlgebra.select_algorithm(f, DefaultAlgorithm(), (a, a)) === DirectPermute()
+    @test TensorAlgebra.select_algorithm(f, nothing, (a, a); backend = NativeBackend()) ===
+        DirectPermute(; backend = NativeBackend())
+    @test TensorAlgebra.select_algorithm(f, (; backend = NativeBackend()), (a, a)) ===
+        DirectPermute(; backend = NativeBackend())
     @test TensorAlgebra.select_algorithm(
-        TensorAlgebra.bipermutedimsconjadd!, nothing, (a, a)
-    ) === TensorAlgebra.NativePermute()
-    @test TensorAlgebra.select_algorithm(
-        TensorAlgebra.bipermutedimsconjadd!, TensorAlgebra.DefaultPermuteAlgorithm(), (
-            a,
-            a,
-        )
-    ) === TensorAlgebra.NativePermute()
+        f, DefaultAlgorithm(; backend = NativeBackend()), (a, a)
+    ) === DirectPermute(; backend = NativeBackend())
+    @test_throws ArgumentError TensorAlgebra.select_algorithm(
+        f, DirectPermute(), (a, a); backend = NativeBackend()
+    )
+    @test TensorAlgebra.default_backend(f, (a, a)) === NativeBackend()
     for alg in (
-            TensorAlgebra.DefaultPermuteAlgorithm(), TensorAlgebra.NativePermute(),
+            DefaultAlgorithm(), DirectPermute(), DirectPermute(; backend = NativeBackend()),
+            (; backend = NativeBackend()),
         )
         dest = dev(zeros(ComplexF64, 4, 2, 3))
         TensorAlgebra.permutedims!(dest, a, (3, 1, 2); alg)
         @test Array(dest) ≈ expected
     end
 
-    alg = CountingPermute()
+    backend = CountingBackend()
     dest = dev(zeros(ComplexF64, 4, 2, 3))
-    TensorAlgebra.permutedims!(dest, a, (3, 1, 2); alg)
+    TensorAlgebra.permutedims!(dest, a, (3, 1, 2); backend)
     @test Array(dest) ≈ expected
-    @test alg.ncalls[] == 1
-    m = TensorAlgebra.matricize(a, (3, 1), (2,); alg)
+    @test backend.ncalls[] == 1
+    m = TensorAlgebra.matricize(a, (3, 1), (2,); alg = DirectPermute(; backend))
     @test Array(m) ≈ reshape(permutedims(Array(a), (3, 1, 2)), 8, 3)
-    @test alg.ncalls[] == 2
+    @test backend.ncalls[] == 2
 
     b = dev(randn(ComplexF64, 3, 5))
-    contract_alg = TensorAlgebra.MatricizeContract(; permute_alg = alg)
-    c = TensorAlgebra.contractalign(
-        (:l, :i, :k), a, (:i, :j, :l), b, (:j, :k); alg = contract_alg
-    )
-    @test alg.ncalls[] > 2
     c_ref = TensorAlgebra.contractalign(
-        (:l, :i, :k),
-        Array(a),
-        (:i, :j, :l),
-        Array(b),
-        (:j, :k)
+        (:l, :i, :k), Array(a), (:i, :j, :l), Array(b), (:j, :k)
+    )
+    alg = MatricizeContract(; permute_alg = DirectPermute(; backend))
+    c = TensorAlgebra.contractalign((:l, :i, :k), a, (:i, :j, :l), b, (:j, :k); alg)
+    @test backend.ncalls[] > 2
+    @test Array(c) ≈ c_ref
+    c = TensorAlgebra.contractalign(
+        (:l, :i, :k), a, (:i, :j, :l), b, (:j, :k); backend = NativeBackend()
     )
     @test Array(c) ≈ c_ref
+    # TensorAlgebra has no direct contraction of its own.
+    @test_throws MethodError TensorAlgebra.contractalign(
+        (:l, :i, :k), a, (:i, :j, :l), b, (:j, :k);
+        alg = DirectContract(; backend = NativeBackend())
+    )
 end

@@ -1,6 +1,5 @@
 using LinearAlgebra: mul!
 
-# Matricize both operands, multiply, and write the product into the destination.
 function contractpermopadd!(
         algorithm::MatricizeContract,
         a_dest::AbstractArray, biperm_dest_codomain, biperm_dest_domain,
@@ -8,8 +7,24 @@ function contractpermopadd!(
         op2, a2::AbstractArray, biperm2_codomain, biperm2_domain,
         α::Number, β::Number
     )
-    isconj1 = isopconj(op1)
-    isconj2 = isopconj(op2)
+    backend = resolve_backend(contract!, algorithm.backend, (a_dest, a1, a2))
+    return matricizecontract!(
+        backend, algorithm.permute_alg,
+        a_dest, biperm_dest_codomain, biperm_dest_domain,
+        isopconj(op1), a1, biperm1_codomain, biperm1_domain,
+        isopconj(op2), a2, biperm2_codomain, biperm2_domain,
+        α, β
+    )
+end
+
+# Matricize both operands, multiply, and write the product into the destination.
+function matricizecontract!(
+        ::NativeBackend, permute_alg,
+        a_dest, biperm_dest_codomain, biperm_dest_domain,
+        isconj1::Bool, a1, biperm1_codomain, biperm1_domain,
+        isconj2::Bool, a2, biperm2_codomain, biperm2_domain,
+        α::Number, β::Number
+    )
     biperm_dest = (biperm_dest_codomain..., biperm_dest_domain...)
     TupleTools.isperm(biperm_dest) ||
         throw(ArgumentError("destination permutation is not a permutation"))
@@ -29,8 +44,7 @@ function contractpermopadd!(
     )
     # Released GradedArrays overloads of the matricize functions take no keywords, so pass `alg`
     # only when one was chosen.
-    permute_alg = algorithm.permute_alg
-    kwargs = permute_alg isa DefaultPermuteAlgorithm ? (;) : (; alg = permute_alg)
+    kwargs = permute_alg === DefaultAlgorithm() ? (;) : (; alg = permute_alg)
     if swap
         contractpermconjadd_layout!(
             a_dest, invperm_domain, invperm_codomain,

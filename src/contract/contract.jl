@@ -740,27 +740,30 @@ end
 """
     contractpermopadd!(a_dest, perm_dest_codomain, perm_dest_domain,
                        op1, a1, perm1_codomain, perm1_domain,
-                       op2, a2, perm2_codomain, perm2_domain, α, β; alg = nothing) -> a_dest
-    contractpermopadd!(alg::ContractAlgorithm, a_dest, perm_dest_codomain, perm_dest_domain,
+                       op2, a2, perm2_codomain, perm2_domain, α, β;
+                       alg = nothing, backend = nothing) -> a_dest
+    contractpermopadd!(alg, a_dest, perm_dest_codomain, perm_dest_domain,
                        op1, a1, perm1_codomain, perm1_domain,
                        op2, a2, perm2_codomain, perm2_domain, α, β) -> a_dest
 
 `a_dest = β * a_dest + α * op1.(a1) * op2.(a2)`, contracting over the dimensions
 `perm1_domain` of `a1` and `perm2_codomain` of `a2`, with the dimensions of `a_dest` ordered
-by the destination permutations. Each `op` is `identity` or `conj`.
+by the destination permutations. Each `op` is `identity` or `conj`. Passing only `backend` uses
+the algorithm that backend implements, [`MatricizeContract`](@ref) unless it only provides a
+[`DirectContract`](@ref).
 
-Contraction backends overload the second form, which takes the [`ContractAlgorithm`](@ref)
-first.
+An array type overloads the second form for the algorithms it supports.
 """
 function contractpermopadd!(
         a_dest, perm_dest_codomain, perm_dest_domain,
         op1, a1, perm1_codomain, perm1_domain,
         op2, a2, perm2_codomain, perm2_domain,
         α::Number, β::Number;
-        alg = nothing
+        alg = nothing, backend = nothing
     )
     # Inputs are validated by the algorithm's method.
-    algorithm = select_algorithm(contract!, alg, (a_dest, a1, a2))
+    kwargs = isnothing(backend) ? (;) : (; backend)
+    algorithm = select_algorithm(contract!, alg, (a_dest, a1, a2); kwargs...)
     return contractpermconjadd!(
         algorithm,
         a_dest, perm_dest_codomain, perm_dest_domain,
@@ -859,6 +862,34 @@ function default_algorithm(
     )
     return MatricizeContract()
 end
-function select_algorithm(::typeof(contract!), ::DefaultContractAlgorithm, args::Tuple)
-    return default_algorithm(contract!, args)
+# With a backend, the algorithm is the one that backend implements, `MatricizeContract` unless the
+# backend type says otherwise.
+function default_algorithm(::typeof(contract!), args::Tuple; backend = nothing, kwargs...)
+    isnothing(backend) && isempty(kwargs) &&
+        return default_algorithm(contract!, typeof(args))
+    return default_contract_algorithm(something(backend, DefaultBackend()), args; kwargs...)
 end
+function default_contract_algorithm(backend, args::Tuple; kwargs...)
+    return MatricizeContract(; backend, kwargs...)
+end
+
+function contractpermopadd!(
+        algorithm::DirectContract,
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain,
+        α::Number, β::Number
+    )
+    backend = resolve_backend(contract!, algorithm.backend, (a_dest, a1, a2))
+    return directcontract!(
+        backend,
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        isopconj(op1), a1, perm1_codomain, perm1_domain,
+        isopconj(op2), a2, perm2_codomain, perm2_domain,
+        α, β
+    )
+end
+
+# The backend levels of `DirectContract` and `MatricizeContract`, overloaded for each backend type.
+function directcontract! end
+function matricizecontract! end

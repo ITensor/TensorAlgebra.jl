@@ -1,28 +1,43 @@
 """
     ContractAlgorithm
 
-Supertype of contraction algorithms, passed as the `alg` keyword of [`contract`](@ref) and
-related functions. A new algorithm implements [`contractpermopadd!`](@ref) with the
-algorithm as its first argument.
+Alias of [`TensorAlgebra.AbstractAlgorithm`](@ref), kept for compatibility. A contraction
+algorithm implements [`contractpermopadd!`](@ref) with the algorithm as its first argument.
 """
-abstract type ContractAlgorithm <: AbstractAlgorithm end
+const ContractAlgorithm = AbstractAlgorithm
 ContractAlgorithm(algorithm::ContractAlgorithm) = algorithm
 
-struct DefaultContractAlgorithm <: ContractAlgorithm end
+const DefaultContractAlgorithm = DefaultAlgorithm
 
 """
-    MatricizeContract(; permute_alg = TensorAlgebra.DefaultPermuteAlgorithm())
+    MatricizeContract(; backend = DefaultBackend(), permute_alg = DefaultAlgorithm())
 
-Contract by matricizing both operands and multiplying the matrices. The default algorithm for
-`AbstractArray` operands. `permute_alg` is the [`PermuteAlgorithm`](@ref) of the permutations
-that matricize the operands and write the result.
+Contract by permuting both operands into matrices, multiplying them, and permuting the product
+into the destination. The default algorithm for `AbstractArray` operands. With
+[`NativeBackend`](@ref) TensorAlgebra does these steps itself, using `permute_alg` for the
+permutations. Other backends contract with a single call, so they don't accept a `permute_alg`.
 """
-struct MatricizeContract{PermuteAlg <: PermuteAlgorithm} <: ContractAlgorithm
+struct MatricizeContract{Backend, PermuteAlg} <: AbstractAlgorithm
+    backend::Backend
     permute_alg::PermuteAlg
 end
-function MatricizeContract(; permute_alg = DefaultPermuteAlgorithm())
-    return MatricizeContract(permute_alg)
+function MatricizeContract(;
+        backend = DefaultBackend(), permute_alg = DefaultAlgorithm()
+    )
+    return MatricizeContract(backend, permute_alg)
 end
+
+"""
+    DirectContract(; backend = DefaultBackend())
+
+Contract without permuting the operands into matrices, with `backend` running the whole
+contraction. TensorAlgebra itself has no direct contraction, so `backend` must be a library
+that provides one.
+"""
+struct DirectContract{Backend} <: AbstractAlgorithm
+    backend::Backend
+end
+DirectContract(; backend = DefaultBackend()) = DirectContract(backend)
 
 """
     TensorOperationsContract(; backend = nothing, allocator = nothing)
@@ -30,9 +45,9 @@ end
 Contract using TensorOperations, with `backend` selecting the contraction kernel and
 `allocator` the allocator for temporary tensors (e.g. `TensorOperations.ManualAllocator()`).
 A `nothing` field uses TensorOperations' default. Only usable with TensorOperations loaded.
+Prefer [`MatricizeContract`](@ref) or [`DirectContract`](@ref) with a TensorOperations backend.
 """
-Base.@kwdef struct TensorOperationsContract{Backend, Allocator} <:
-    ContractAlgorithm
+Base.@kwdef struct TensorOperationsContract{Backend, Allocator} <: AbstractAlgorithm
     backend::Backend = nothing
     allocator::Allocator = nothing
 end

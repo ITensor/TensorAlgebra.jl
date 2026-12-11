@@ -290,16 +290,19 @@ using Test: @test, @test_throws, @testset
         @test space(te) == (one(A1) ← (B ⊗ dual(A1) ⊗ dual(A2)))
         @test convert(Array, te) == ref
 
-        # `TensorOperationsPermute` is the default, and takes a TensorOperations backend.
-        @test TensorAlgebra.select_algorithm(
-            TensorAlgebra.bipermutedimsconjadd!, nothing, (dest, t)
-        ) === TensorAlgebra.TensorOperationsPermute()
-        for alg in (
-                TensorAlgebra.TensorOperationsPermute(),
-                TensorAlgebra.TensorOperationsPermute(; backend = TO.DefaultBackend()),
+        # TensorKit permutes with a TensorOperations backend, `DefaultBackend` by default.
+        @test TensorAlgebra.default_backend(
+            TensorAlgebra.bipermutedimsconjadd!,
+            (dest, t)
+        ) ===
+            TO.DefaultBackend()
+        for kwargs in (
+                (; alg = TensorAlgebra.DirectPermute()),
+                (; alg = TensorAlgebra.DirectPermute(; backend = TO.DefaultBackend())),
+                (; backend = TO.DefaultBackend()),
             )
             dest = similar_map(t, elt, (dual(B), A1, A2), ())
-            TensorAlgebra.permutedims!(dest, t, (3, 1, 2); alg)
+            TensorAlgebra.permutedims!(dest, t, (3, 1, 2); kwargs...)
             @test convert(Array, dest) == ref
         end
     end

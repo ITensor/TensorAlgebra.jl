@@ -1,8 +1,8 @@
 using Adapt: adapt
-using TensorAlgebra: TensorAlgebra, ContractAlgorithm, MatricizeContract,
-    TensorOperationsContract, contract, contract!
-using TensorOperations:
-    @tensor, DefaultAllocator, DefaultBackend, ManualAllocator, ncon, tensorcontract
+using TensorAlgebra: TensorAlgebra, ContractAlgorithm, DirectContract, DirectPermute,
+    MatricizeContract, TensorOperationsContract, contract, contract!
+using TensorOperations: @tensor, DefaultAllocator, DefaultBackend, ManualAllocator,
+    StridedBLAS, StridedNative, ncon, tensorcontract
 using Test: @inferred, @test, @testset
 
 include("setup.jl")
@@ -170,15 +170,44 @@ end
     @test contract(a1, labels1, a2, labels2; alg = TensorOperationsContract())[1] ≈ ref
 end
 
-@testset "TensorOperationsPermute (arraytype=$arrayt)" for arrayt in arraytypes
+@testset "TensorOperations backends (arraytype=$arrayt)" for arrayt in arraytypes
     dev = adapt(arrayt)
     a = dev(randn(ComplexF64, 2, 3, 4))
-    for alg in (
-            TensorAlgebra.TensorOperationsPermute(),
-            TensorAlgebra.TensorOperationsPermute(; backend = DefaultBackend()),
+    for kwargs in (
+            (; alg = DirectPermute(; backend = DefaultBackend())),
+            (; alg = (; backend = DefaultBackend())), (; backend = DefaultBackend()),
         )
         dest = dev(zeros(ComplexF64, 4, 2, 3))
-        TensorAlgebra.permutedimsconjadd!(dest, true, a, (3, 1, 2), 2, 0; alg)
+        TensorAlgebra.permutedimsconjadd!(dest, true, a, (3, 1, 2), 2, 0; kwargs...)
         @test Array(dest) ≈ 2 * conj(permutedims(Array(a), (3, 1, 2)))
     end
+
+    a1 = dev(randn(Float64, 3, 4, 5))
+    a2 = dev(randn(Float64, 5, 4, 2))
+    labels1, labels2 = (:i, :j, :k), (:k, :j, :l)
+    ref = contract(Array(a1), labels1, Array(a2), labels2)[1]
+    @test Array(contract(a1, labels1, a2, labels2; backend = DefaultBackend())[1]) ≈ ref
+    arrayt === Array || continue
+    args = (similar(ref), a1, a2)
+    f = TensorAlgebra.contract!
+    @test TensorAlgebra.select_algorithm(f, nothing, args; backend = StridedBLAS()) ===
+        MatricizeContract(; backend = StridedBLAS())
+    @test TensorAlgebra.select_algorithm(f, nothing, args; backend = StridedNative()) ===
+        DirectContract(; backend = StridedNative())
+    @test TensorAlgebra.select_algorithm(f, nothing, args; backend = DefaultBackend()) ===
+        MatricizeContract(; backend = StridedBLAS())
+    for kwargs in (
+            (; backend = StridedBLAS()), (; backend = StridedNative()),
+            (; alg = MatricizeContract(; backend = DefaultBackend())),
+            (; alg = DirectContract(; backend = DefaultBackend())),
+        )
+        @test contract(a1, labels1, a2, labels2; kwargs...)[1] ≈ ref
+    end
+    @test_throws ArgumentError contract(
+        a1, labels1, a2, labels2;
+        alg = MatricizeContract(; backend = StridedBLAS(), permute_alg = DirectPermute())
+    )
+    @test_throws MethodError contract(
+        a1, labels1, a2, labels2; alg = DirectContract(; backend = StridedBLAS())
+    )
 end
