@@ -29,13 +29,6 @@ function TA.contractpermopadd!(
         op2, a2, perm2_codomain, perm2_domain,
         α::Number, β::Number
     )
-    TA.check_input(
-        TA.contractpermconjadd!,
-        a_dest, perm_dest_codomain, perm_dest_domain,
-        TA.isopconj(op1), a1, perm1_codomain, perm1_domain,
-        TA.isopconj(op2), a2, perm2_codomain, perm2_domain,
-        α, β
-    )
     permblocks1 = Tuple.((perm1_codomain, perm1_domain))
     permblocks2 = Tuple.((perm2_codomain, perm2_domain))
     permblocks_dest = Tuple.((perm_dest_codomain, perm_dest_domain))
