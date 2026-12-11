@@ -329,13 +329,15 @@ end
 
 [`permutedimsopadd!`](@ref) with `op = isconj ? conj : identity`.
 """
-function permutedimsconjadd!(dest, isconj::Bool, src, perm, α::Number, β::Number)
-    return bipermutedimsconjadd!(dest, isconj, src, perm, (), α, β)
+function permutedimsconjadd!(dest, isconj::Bool, src, perm, α::Number, β::Number; kwargs...)
+    return bipermutedimsconjadd!(dest, isconj, src, perm, (), α, β; kwargs...)
 end
 function permutedimsconjadd!(
-        dest, isconj::Bool, src, perm_codomain, perm_domain, α::Number, β::Number
+        dest, isconj::Bool, src, perm_codomain, perm_domain, α::Number, β::Number; kwargs...
     )
-    return bipermutedimsconjadd!(dest, isconj, src, perm_codomain, perm_domain, α, β)
+    return bipermutedimsconjadd!(
+        dest, isconj, src, perm_codomain, perm_domain, α, β; kwargs...
+    )
 end
 
 # ---------------------------------------------------------------------------- #
@@ -350,14 +352,23 @@ end
 `perm_codomain` and `perm_domain`.
 """
 function permutedimsadd!(
-        dest, src, perm, α::Number, β::Number
+        dest, src, perm, α::Number, β::Number; kwargs...
     )
-    return permutedimsconjadd!(dest, false, src, perm, α, β)
+    return permutedimsconjadd!(dest, false, src, perm, α, β; kwargs...)
 end
 function permutedimsadd!(
-        dest, src, perm_codomain, perm_domain, α::Number, β::Number
+        dest, src, perm_codomain, perm_domain, α::Number, β::Number; kwargs...
     )
-    return permutedimsconjadd!(dest, false, src, perm_codomain, perm_domain, α, β)
+    return permutedimsconjadd!(
+        dest,
+        false,
+        src,
+        perm_codomain,
+        perm_domain,
+        α,
+        β;
+        kwargs...
+    )
 end
 
 """
@@ -380,11 +391,13 @@ end
 
 [`permutedimsop!`](@ref) with `op = isconj ? conj : identity`.
 """
-function permutedimsconj!(dest, isconj::Bool, src, perm)
-    return bipermutedimsconjadd!(dest, isconj, src, perm, (), true, false)
+function permutedimsconj!(dest, isconj::Bool, src, perm; kwargs...)
+    return bipermutedimsconjadd!(dest, isconj, src, perm, (), true, false; kwargs...)
 end
-function permutedimsconj!(dest, isconj::Bool, src, perm_codomain, perm_domain)
-    return bipermutedimsconjadd!(dest, isconj, src, perm_codomain, perm_domain, true, false)
+function permutedimsconj!(dest, isconj::Bool, src, perm_codomain, perm_domain; kwargs...)
+    return bipermutedimsconjadd!(
+        dest, isconj, src, perm_codomain, perm_domain, true, false; kwargs...
+    )
 end
 
 """
@@ -414,11 +427,13 @@ add!(dest, src) = scaleadd!(dest, src, true, true)
 In-place counterpart of [`TensorAlgebra.permutedims`](@ref): write the permuted `a` into
 `dest`. The permutation is either flat or split into `perm_codomain` and `perm_domain`.
 """
-function permutedims!(dest, a, perm)
-    return bipermutedimsconjadd!(dest, false, a, perm, (), true, false)
+function permutedims!(dest, a, perm; kwargs...)
+    return bipermutedimsconjadd!(dest, false, a, perm, (), true, false; kwargs...)
 end
-function permutedims!(dest, a, perm_codomain, perm_domain)
-    return bipermutedimsconjadd!(dest, false, a, perm_codomain, perm_domain, true, false)
+function permutedims!(dest, a, perm_codomain, perm_domain; kwargs...)
+    return bipermutedimsconjadd!(
+        dest, false, a, perm_codomain, perm_domain, true, false; kwargs...
+    )
 end
 
 """
@@ -429,9 +444,9 @@ Out-of-place permutation of `a`. A flat `perm` gives an all-codomain result, and
 split into `perm_codomain` and `perm_domain` also splits the result. A dense operand ignores the
 split and stores the result flat.
 """
-function permutedims(a, perm)
-    return bipermutedims(a, perm, ())
+function permutedims(a, perm; kwargs...)
+    return bipermutedims(a, perm, (); kwargs...)
 end
-function permutedims(a, perm_codomain, perm_domain)
-    return bipermutedims(a, perm_codomain, perm_domain)
+function permutedims(a, perm_codomain, perm_domain; kwargs...)
+    return bipermutedims(a, perm_codomain, perm_domain; kwargs...)
 end

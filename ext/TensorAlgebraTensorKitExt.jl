@@ -232,10 +232,10 @@ function TensorAlgebra.allocate_output(
 end
 function TensorAlgebra.matricizeconj!(
         dest::AbstractTensorMap, isconj::Bool,
-        t::AbstractTensorMap, perm_codomain, perm_domain
+        t::AbstractTensorMap, perm_codomain, perm_domain; kwargs...
     )
     return TensorAlgebra.bipermutedimsconjadd!(
-        dest, isconj, t, perm_codomain, perm_domain, true, false
+        dest, isconj, t, perm_codomain, perm_domain, true, false; kwargs...
     )
 end
 
