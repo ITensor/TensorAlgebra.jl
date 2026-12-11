@@ -1,15 +1,30 @@
 using LinearAlgebra: mul!
 
-# Matricize both operands, multiply, and write the product into the destination.
 function contractpermopadd!(
-        ::MatricizeContract,
+        algorithm::MatricizeContract,
         a_dest::AbstractArray, biperm_dest_codomain, biperm_dest_domain,
         op1, a1::AbstractArray, biperm1_codomain, biperm1_domain,
         op2, a2::AbstractArray, biperm2_codomain, biperm2_domain,
         α::Number, β::Number
     )
-    isconj1 = isopconj(op1)
-    isconj2 = isopconj(op2)
+    backend = resolve_backend(contract!, algorithm.backend, (a_dest, a1, a2))
+    return contractpermconjadd_matricize!(
+        backend, algorithm.permute_alg,
+        a_dest, biperm_dest_codomain, biperm_dest_domain,
+        isopconj(op1), a1, biperm1_codomain, biperm1_domain,
+        isopconj(op2), a2, biperm2_codomain, biperm2_domain,
+        α, β
+    )
+end
+
+# Matricize both operands, multiply, and write the product into the destination.
+function contractpermconjadd_matricize!(
+        ::NativeBackend, permute_alg,
+        a_dest, biperm_dest_codomain, biperm_dest_domain,
+        isconj1::Bool, a1, biperm1_codomain, biperm1_domain,
+        isconj2::Bool, a2, biperm2_codomain, biperm2_domain,
+        α::Number, β::Number
+    )
     biperm_dest = (biperm_dest_codomain..., biperm_dest_domain...)
     TupleTools.isperm(biperm_dest) ||
         throw(ArgumentError("destination permutation is not a permutation"))
@@ -27,19 +42,22 @@ function contractpermopadd!(
         isconj1, a1, biperm1_codomain, biperm1_domain,
         isconj2, a2, biperm2_codomain, biperm2_domain
     )
+    # Released GradedArrays overloads of the matricize functions take no keywords, so pass `alg`
+    # only when one was chosen.
+    kwargs = permute_alg === DefaultAlgorithm() ? (;) : (; alg = permute_alg)
     if swap
         contractpermconjadd_layout!(
             a_dest, invperm_domain, invperm_codomain,
             isconj2, a2, biperm2_domain, contracted2,
             isconj1, a1, contracted1, biperm1_codomain,
-            α, β
+            α, β; kwargs...
         )
     else
         contractpermconjadd_layout!(
             a_dest, invperm_codomain, invperm_domain,
             isconj1, a1, biperm1_codomain, contracted1,
             isconj2, a2, contracted2, biperm2_domain,
-            α, β
+            α, β; kwargs...
         )
     end
     return a_dest
