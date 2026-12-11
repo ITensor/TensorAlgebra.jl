@@ -359,12 +359,12 @@ struct CountingBackend
     ncalls::Base.RefValue{Int}
 end
 CountingBackend() = CountingBackend(Ref(0))
-function TensorAlgebra.directpermute!(
+function TensorAlgebra.bipermutedimsconjadd_direct!(
         backend::CountingBackend, dest, isconj::Bool, src, perm_codomain, perm_domain,
         α::Number, β::Number
     )
     backend.ncalls[] += 1
-    return TensorAlgebra.directpermute!(
+    return TensorAlgebra.bipermutedimsconjadd_direct!(
         NativeBackend(), dest, isconj, src, perm_codomain, perm_domain, α, β
     )
 end

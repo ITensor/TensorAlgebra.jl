@@ -8,7 +8,7 @@ function contractpermopadd!(
         α::Number, β::Number
     )
     backend = resolve_backend(contract!, algorithm.backend, (a_dest, a1, a2))
-    return matricizecontract!(
+    return contractpermconjadd_matricize!(
         backend, algorithm.permute_alg,
         a_dest, biperm_dest_codomain, biperm_dest_domain,
         isopconj(op1), a1, biperm1_codomain, biperm1_domain,
@@ -18,7 +18,7 @@ function contractpermopadd!(
 end
 
 # Matricize both operands, multiply, and write the product into the destination.
-function matricizecontract!(
+function contractpermconjadd_matricize!(
         ::NativeBackend, permute_alg,
         a_dest, biperm_dest_codomain, biperm_dest_domain,
         isconj1::Bool, a1, biperm1_codomain, biperm1_domain,

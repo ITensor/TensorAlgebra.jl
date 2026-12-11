@@ -881,7 +881,7 @@ function contractpermopadd!(
         α::Number, β::Number
     )
     backend = resolve_backend(contract!, algorithm.backend, (a_dest, a1, a2))
-    return directcontract!(
+    return contractpermconjadd_direct!(
         backend,
         a_dest, perm_dest_codomain, perm_dest_domain,
         isopconj(op1), a1, perm1_codomain, perm1_domain,
@@ -891,5 +891,5 @@ function contractpermopadd!(
 end
 
 # The backend levels of `DirectContract` and `MatricizeContract`, overloaded for each backend type.
-function directcontract! end
-function matricizecontract! end
+function contractpermconjadd_direct! end
+function contractpermconjadd_matricize! end

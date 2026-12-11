@@ -285,15 +285,17 @@ function bipermutedimsconjadd!(
         dest, isconj::Bool, src, perm_codomain, perm_domain, α::Number, β::Number
     )
     backend = resolve_backend(bipermutedimsconjadd!, algorithm.backend, (dest, src))
-    return directpermute!(backend, dest, isconj, src, perm_codomain, perm_domain, α, β)
+    return bipermutedimsconjadd_direct!(
+        backend, dest, isconj, src, perm_codomain, perm_domain, α, β
+    )
 end
 
 # The backend level of `DirectPermute`, overloaded for each backend type.
-function directpermute! end
+function bipermutedimsconjadd_direct! end
 
 # Forwards to the `op` form, which downstream packages overload. Move the implementation here in
 # the next breaking release.
-function directpermute!(
+function bipermutedimsconjadd_direct!(
         ::NativeBackend,
         dest, isconj::Bool, src, perm_codomain, perm_domain, α::Number, β::Number
     )

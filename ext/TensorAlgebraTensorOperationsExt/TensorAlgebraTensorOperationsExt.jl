@@ -54,7 +54,7 @@ function TA.contractpermopadd!(
     )
 end
 
-function TA.directpermute!(
+function TA.bipermutedimsconjadd_direct!(
         backend::TO.AbstractBackend,
         dest, isconj::Bool, src, perm_codomain, perm_domain, α::Number, β::Number
     )
@@ -66,7 +66,7 @@ end
 # Each TensorOperations backend implements the contraction method it uses. `DefaultBackend` lets
 # TensorOperations choose, so it is accepted by both.
 for Backend in (:DefaultBackend, :StridedBLAS, :BaseCopy, :BaseView)
-    @eval function TA.matricizecontract!(
+    @eval function TA.contractpermconjadd_matricize!(
             backend::TO.$Backend, permute_alg,
             a_dest, perm_dest_codomain, perm_dest_domain,
             isconj1::Bool, a1, perm1_codomain, perm1_domain,
@@ -88,7 +88,7 @@ for Backend in (:DefaultBackend, :StridedBLAS, :BaseCopy, :BaseView)
     end
 end
 for Backend in (:DefaultBackend, :StridedNative, :TBLISBackend, :cuTENSORBackend)
-    @eval function TA.directcontract!(
+    @eval function TA.contractpermconjadd_direct!(
             backend::TO.$Backend,
             a_dest, perm_dest_codomain, perm_dest_domain,
             isconj1::Bool, a1, perm1_codomain, perm1_domain,
