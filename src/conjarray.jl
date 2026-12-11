@@ -198,23 +198,32 @@ function bipermutedimsopadd!(
         dest, !isopconj(op), parent(src), perm_codomain, perm_domain, α, β
     )
 end
-function bipermutedimsconj(isconj::Bool, src::ConjArray, perm_codomain, perm_domain)
-    return bipermutedimsconj(!isconj, parent(src), perm_codomain, perm_domain)
+function bipermutedimsconj(
+        isconj::Bool, src::ConjArray, perm_codomain, perm_domain; kwargs...
+    )
+    return bipermutedimsconj(!isconj, parent(src), perm_codomain, perm_domain; kwargs...)
 end
 function bipermutedimsconjscale(
-        isconj::Bool, src::ConjArray, perm_codomain, perm_domain, α::Number
+        isconj::Bool, src::ConjArray, perm_codomain, perm_domain, α::Number; kwargs...
     )
-    return bipermutedimsconjscale(!isconj, parent(src), perm_codomain, perm_domain, α)
+    return bipermutedimsconjscale(
+        !isconj, parent(src), perm_codomain, perm_domain, α; kwargs...
+    )
 end
 function bipermutedimsconjadd(
-        b, isconj::Bool, src::ConjArray, perm_codomain, perm_domain, α::Number, β::Number
+        b, isconj::Bool, src::ConjArray, perm_codomain, perm_domain, α::Number, β::Number;
+        kwargs...
     )
-    return bipermutedimsconjadd(b, !isconj, parent(src), perm_codomain, perm_domain, α, β)
+    return bipermutedimsconjadd(
+        b, !isconj, parent(src), perm_codomain, perm_domain, α, β; kwargs...
+    )
 end
 
-function matricizeconj(isconj::Bool, a::ConjArray, perm_codomain, perm_domain)
-    return matricizeconj(!isconj, parent(a), perm_codomain, perm_domain)
+function matricizeconj(isconj::Bool, a::ConjArray, perm_codomain, perm_domain; kwargs...)
+    return matricizeconj(!isconj, parent(a), perm_codomain, perm_domain; kwargs...)
 end
-function matricizeopcopy(op, a::ConjArray, perm_codomain, perm_domain)
-    return matricizeconjcopy(!isopconj(op), parent(a), perm_codomain, perm_domain)
+function matricizeopcopy(op, a::ConjArray, perm_codomain, perm_domain; kwargs...)
+    return matricizeconjcopy(
+        !isopconj(op), parent(a), perm_codomain, perm_domain; kwargs...
+    )
 end

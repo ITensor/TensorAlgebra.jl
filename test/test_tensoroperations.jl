@@ -1,8 +1,11 @@
-using TensorAlgebra:
-    ContractAlgorithm, MatricizeContract, TensorOperationsContract, contract, contract!
+using Adapt: adapt
+using TensorAlgebra: TensorAlgebra, ContractAlgorithm, MatricizeContract,
+    TensorOperationsContract, contract, contract!
 using TensorOperations:
     @tensor, DefaultAllocator, DefaultBackend, ManualAllocator, ncon, tensorcontract
 using Test: @inferred, @test, @testset
+
+include("setup.jl")
 
 @testset "tensorcontract" begin
     A = randn(Float64, (3, 20, 5, 3, 4))
@@ -156,4 +159,17 @@ end
 
     # `nothing` fields fall back to the TensorOperations defaults.
     @test contract(a1, labels1, a2, labels2; alg = TensorOperationsContract())[1] ≈ ref
+end
+
+@testset "TensorOperationsPermute (arraytype=$arrayt)" for arrayt in arraytypes
+    dev = adapt(arrayt)
+    a = dev(randn(ComplexF64, 2, 3, 4))
+    for alg in (
+            TensorAlgebra.TensorOperationsPermute(),
+            TensorAlgebra.TensorOperationsPermute(; backend = DefaultBackend()),
+        )
+        dest = dev(zeros(ComplexF64, 4, 2, 3))
+        TensorAlgebra.permutedimsconjadd!(dest, true, a, (3, 1, 2), 2, 0; alg)
+        @test Array(dest) ≈ 2 * conj(permutedims(Array(a), (3, 1, 2)))
+    end
 end

@@ -2,7 +2,7 @@ using LinearAlgebra: mul!
 
 # Matricize both operands, multiply, and write the product into the destination.
 function contractpermopadd!(
-        ::MatricizeContract,
+        algorithm::MatricizeContract,
         a_dest::AbstractArray, biperm_dest_codomain, biperm_dest_domain,
         op1, a1::AbstractArray, biperm1_codomain, biperm1_domain,
         op2, a2::AbstractArray, biperm2_codomain, biperm2_domain,
@@ -27,19 +27,22 @@ function contractpermopadd!(
         isconj1, a1, biperm1_codomain, biperm1_domain,
         isconj2, a2, biperm2_codomain, biperm2_domain
     )
+    # The default is not passed on, so that matricize overloads without keywords still work.
+    permute_alg = algorithm.permute_alg
+    kwargs = permute_alg isa DefaultPermuteAlgorithm ? (;) : (; alg = permute_alg)
     if swap
         contractpermconjadd_layout!(
             a_dest, invperm_domain, invperm_codomain,
             isconj2, a2, biperm2_domain, contracted2,
             isconj1, a1, contracted1, biperm1_codomain,
-            α, β
+            α, β; kwargs...
         )
     else
         contractpermconjadd_layout!(
             a_dest, invperm_codomain, invperm_domain,
             isconj1, a1, biperm1_codomain, contracted1,
             isconj2, a2, contracted2, biperm2_domain,
-            α, β
+            α, β; kwargs...
         )
     end
     return a_dest
@@ -109,10 +112,10 @@ function contractpermconjadd_layout!(
         a_dest, perm_dest_codomain, perm_dest_domain,
         isconj1::Bool, a1, perm1_codomain, perm1_domain,
         isconj2::Bool, a2, perm2_codomain, perm2_domain,
-        α, β
+        α, β; kwargs...
     )
-    a1_mat = matricizeconj(isconj1, a1, perm1_codomain, perm1_domain)
-    a2_mat = matricizeconj(isconj2, a2, perm2_codomain, perm2_domain)
+    a1_mat = matricizeconj(isconj1, a1, perm1_codomain, perm1_domain; kwargs...)
+    a2_mat = matricizeconj(isconj2, a2, perm2_codomain, perm2_domain; kwargs...)
     # The matricizations are inferred as a `Union` of `Matrix`, `Transpose` and `Adjoint`, which
     # would make the compiler analyze the matrix product on that `Union`. Dispatching at run time
     # reaches the method for the concrete types, which is usually already compiled.
@@ -121,7 +124,7 @@ function contractpermconjadd_layout!(
         Base.inferencebarrier(mul!)(a_dest_mat, a1_mat, a2_mat, α, β)
     else
         Base.inferencebarrier(unmatricizemuladd!)(
-            a_dest, a1_mat, a2_mat, perm_dest_codomain, perm_dest_domain, α, β
+            a_dest, a1_mat, a2_mat, perm_dest_codomain, perm_dest_domain, α, β; kwargs...
         )
     end
     return a_dest
@@ -129,7 +132,7 @@ end
 
 # `a_dest = β * a_dest + α * unmatricize(m1 * m2)`. The product is scattered into `a_dest` with `α`
 # and `β` folded in, so `a_dest` is never gathered.
-function unmatricizemuladd!(a_dest, m1, m2, perm_codomain, perm_domain, α, β)
-    unmatricizeadd!(a_dest, m1 * m2, perm_codomain, perm_domain, α, β)
+function unmatricizemuladd!(a_dest, m1, m2, perm_codomain, perm_domain, α, β; kwargs...)
+    unmatricizeadd!(a_dest, m1 * m2, perm_codomain, perm_domain, α, β; kwargs...)
     return nothing
 end

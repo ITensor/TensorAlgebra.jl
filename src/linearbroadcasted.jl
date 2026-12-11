@@ -183,28 +183,28 @@ _compose_op(::typeof(conj), ::typeof(conj)) = identity
 _compose_op(f, g) = f ∘ g
 
 function permutedimsconjadd!(
-        dest, isconj::Bool, src::ScaledBroadcasted, perm, α::Number, β::Number
+        dest, isconj::Bool, src::ScaledBroadcasted, perm, α::Number, β::Number; kwargs...
     )
     c = conjop(isconj)(coeff(src))
-    return permutedimsconjadd!(dest, isconj, unscaled(src), perm, c * α, β)
+    return permutedimsconjadd!(dest, isconj, unscaled(src), perm, c * α, β; kwargs...)
 end
 
 function permutedimsconjadd!(
-        dest, isconj::Bool, src::AddBroadcasted, perm, α::Number, β::Number
+        dest, isconj::Bool, src::AddBroadcasted, perm, α::Number, β::Number; kwargs...
     )
     args = addends(src)
-    permutedimsconjadd!(dest, isconj, first(args), perm, α, β)
+    permutedimsconjadd!(dest, isconj, first(args), perm, α, β; kwargs...)
     for a in Base.tail(args)
-        permutedimsconjadd!(dest, isconj, a, perm, α, true)
+        permutedimsconjadd!(dest, isconj, a, perm, α, true; kwargs...)
     end
     return dest
 end
 
 function permutedimsconjadd!(
-        dest, isconj::Bool, src::Mul, perm, α::Number, β::Number
+        dest, isconj::Bool, src::Mul, perm, α::Number, β::Number; kwargs...
     )
     # TODO: Replace with contractconjadd! to avoid materializing the Mul intermediate.
-    return permutedimsconjadd!(dest, isconj, copy(src), perm, α, β)
+    return permutedimsconjadd!(dest, isconj, copy(src), perm, α, β; kwargs...)
 end
 
 """

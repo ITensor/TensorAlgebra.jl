@@ -186,18 +186,33 @@ function infer_aux_space_tensormap(
     return S(seccounts...)
 end
 
-# ================================  bipermutedimsopadd!  =====================================
+# ================================  bipermutedimsconjadd!  ===================================
 # Delegate to TensorKit's TensorOperations interface: `tensoradd!` realizes the permutation, the
 # data conjugation (via `adjoint` internally), and the `α`/`β` scaling in one call.
+function TensorAlgebra.bipermutedimsconjadd!(
+        algorithm::TensorAlgebra.TensorOperationsPermute,
+        dest::AbstractTensorMap, isconj::Bool, src::AbstractTensorMap,
+        perm_codomain, perm_domain, α::Number, β::Number
+    )
+    backend = @something algorithm.backend TO.DefaultBackend()
+    TO.tensoradd!(dest, src, (perm_codomain, perm_domain), isconj, α, β, backend)
+    return dest
+end
+function TensorAlgebra.default_algorithm(
+        ::typeof(TensorAlgebra.bipermutedimsconjadd!),
+        ::Type{<:Tuple{AbstractTensorMap, AbstractTensorMap}}
+    )
+    return TensorAlgebra.TensorOperationsPermute()
+end
 function TensorAlgebra.bipermutedimsopadd!(
         dest::AbstractTensorMap, op, src::AbstractTensorMap,
         perm_codomain, perm_domain, α::Number, β::Number
     )
-    conjA = op === conj
-    (op === identity || conjA) ||
+    (op === identity || op === conj) ||
         throw(ArgumentError("`op` must be `identity` or `conj`, got `$op`"))
-    TO.tensoradd!(dest, src, (perm_codomain, perm_domain), conjA, α, β)
-    return dest
+    return TensorAlgebra.bipermutedimsconjadd!(
+        dest, op === conj, src, perm_codomain, perm_domain, α, β
+    )
 end
 
 # ==================================  matricize / unmatricize  ==============================
@@ -232,10 +247,10 @@ function TensorAlgebra.allocate_output(
 end
 function TensorAlgebra.matricizeconj!(
         dest::AbstractTensorMap, isconj::Bool,
-        t::AbstractTensorMap, perm_codomain, perm_domain
+        t::AbstractTensorMap, perm_codomain, perm_domain; kwargs...
     )
     return TensorAlgebra.bipermutedimsconjadd!(
-        dest, isconj, t, perm_codomain, perm_domain, true, false
+        dest, isconj, t, perm_codomain, perm_domain, true, false; kwargs...
     )
 end
 

@@ -11,12 +11,18 @@ ContractAlgorithm(algorithm::ContractAlgorithm) = algorithm
 struct DefaultContractAlgorithm <: ContractAlgorithm end
 
 """
-    MatricizeContract()
+    MatricizeContract(; permute_alg = TensorAlgebra.DefaultPermuteAlgorithm())
 
 Contract by matricizing both operands and multiplying the matrices. The default algorithm for
-`AbstractArray` operands.
+`AbstractArray` operands. `permute_alg` is the [`PermuteAlgorithm`](@ref) of the permutations
+that matricize the operands and write the result.
 """
-struct MatricizeContract <: ContractAlgorithm end
+struct MatricizeContract{PermuteAlg <: PermuteAlgorithm} <: ContractAlgorithm
+    permute_alg::PermuteAlg
+end
+function MatricizeContract(; permute_alg = DefaultPermuteAlgorithm())
+    return MatricizeContract(permute_alg)
+end
 
 """
     TensorOperationsContract(; backend = nothing, allocator = nothing)
