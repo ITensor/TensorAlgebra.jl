@@ -410,8 +410,51 @@ end
 
 Unfold the matrix `m` into an array with axes `(axes_codomain..., conj.(axes_domain)...)`,
 undoing [`matricize`](@ref) with the dimensions in order.
+
+See also [`unmatricizeview`](@ref) and [`unmatricizecopy`](@ref).
 """
 function unmatricize end
+
+"""
+    unmatricizeview(m, axes_codomain, axes_domain) -> a
+
+Unfold the matrix `m` like [`unmatricize`](@ref), as an array sharing `m`'s memory. Overload this
+for the arguments where `isoutputview(unmatricize, m, axes_codomain, axes_domain)` returns `true`.
+"""
+function unmatricizeview(m, axes_codomain, axes_domain)
+    return throw(MethodError(unmatricizeview, (m, axes_codomain, axes_domain)))
+end
+
+"""
+    unmatricizecopy(m, axes_codomain, axes_domain) -> a
+
+Unfold the matrix `m` like [`unmatricize`](@ref), into new storage that the caller owns. Customize
+it through `allocate_output(unmatricize, m, axes_codomain, axes_domain)`, which allocates the
+result, and [`unmatricizeadd!`](@ref), which fills it.
+"""
+function unmatricizecopy(m, axes_codomain, axes_domain)
+    a = allocate_output(unmatricize, m, axes_codomain, axes_domain)
+    return unmatricize!(a, m, Val(length(axes_codomain)))
+end
+
+"""
+    isoutputview(unmatricize, m, axes_codomain, axes_domain) -> Bool
+
+Whether `m` can be unfolded as a view sharing its memory, built by [`unmatricizeview`](@ref).
+Defaults to `false`.
+"""
+function isoutputview(::typeof(unmatricize), m, axes_codomain, axes_domain)
+    return false
+end
+
+function allocate_output(
+        ::typeof(unmatricize),
+        m::AbstractMatrix,
+        axes_codomain,
+        axes_domain
+    )
+    return similar(m, eltype(m), (axes_codomain..., conj.(axes_domain)...))
+end
 
 """
     unmatricizeadd!(a_dest, m, perm_codomain, perm_domain, α, β) -> a_dest
@@ -510,4 +553,8 @@ end
 function unmatricize(m::AbstractMatrix, axes_codomain, axes_domain)
     check_input(unmatricize, m, axes_codomain, axes_domain)
     return reshape(m, (axes_codomain..., conj.(axes_domain)...))
+end
+isoutputview(::typeof(unmatricize), m::DenseMatrix, axes_codomain, axes_domain) = true
+function unmatricizeview(m::DenseMatrix, axes_codomain, axes_domain)
+    return unmatricize(m, axes_codomain, axes_domain)
 end

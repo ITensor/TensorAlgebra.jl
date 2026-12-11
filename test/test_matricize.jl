@@ -1,8 +1,8 @@
 using Adapt: adapt
-using LinearAlgebra: Adjoint, Transpose
+using LinearAlgebra: Adjoint, Diagonal, Transpose
 using StableRNGs: StableRNG
 using TensorAlgebra: TensorAlgebra, isoutputview, matricize, matricizeop, matricizeop!,
-    matricizeopcopy, matricizeopview
+    matricizeopcopy, matricizeopview, unmatricize, unmatricizecopy, unmatricizeview
 using Test: @test, @test_throws, @testset
 
 include("setup.jl")
@@ -172,4 +172,47 @@ end
     snapshot = copy(m)
     a .= a .+ 1
     @test m == snapshot
+end
+
+@testset "unmatricize view and copy (arraytype=$arrayt, eltype=$elt)" for arrayt in
+        arraytypes,
+        elt in (Float64, ComplexF64)
+
+    dev = adapt(arrayt)
+    rng = StableRNG(5)
+    axes_codomain = (Base.OneTo(2), Base.OneTo(3))
+    axes_domain = (Base.OneTo(4),)
+
+    # A dense matrix unfolds as a reshape that shares its memory.
+    m = dev(randn(rng, elt, 6, 4))
+    ref = reshape(m, 2, 3, 4)
+    @test isoutputview(unmatricize, m, axes_codomain, axes_domain)
+    a = unmatricizeview(m, axes_codomain, axes_domain)
+    @test a == ref
+    @test Base.mightalias(a, m)
+    @test unmatricize(m, axes_codomain, axes_domain) == a
+
+    # The copy is the same array in new storage of the same kind.
+    a = unmatricizecopy(m, axes_codomain, axes_domain)
+    @test a == ref
+    @test a isa arrayt{elt, 3}
+    @test !Base.mightalias(a, m)
+
+    # A lazy wrapper is not a view by default, and its copy is still correct.
+    @test !isoutputview(unmatricize, transpose(m), (Base.OneTo(4),), (Base.OneTo(6),))
+    @test unmatricizecopy(transpose(m), (Base.OneTo(4),), (Base.OneTo(6),)) ==
+        copy(transpose(m))
+
+    # A `Diagonal` is its own view at a `{1,1}` split, and densifies on its storage otherwise.
+    d = Diagonal(dev(randn(rng, elt, 4)))
+    ax = (Base.OneTo(4),)
+    @test isoutputview(unmatricize, d, ax, ax)
+    @test unmatricizeview(d, ax, ax) === d
+    ax_split = (Base.OneTo(2), Base.OneTo(2))
+    @test !isoutputview(unmatricize, d, ax_split, ax)
+    a = unmatricizecopy(d, ax_split, ax)
+    @test a isa arrayt{elt, 3}
+    @test a == unmatricize(d, ax_split, ax)
+
+    @test_throws MethodError unmatricizeview(DummyArray(), (), ())
 end

@@ -67,6 +67,8 @@ using Test: @test, @test_throws, @testset
         @test space(m) == space(t)
         back = unmatricize(m, axes_codomain, axes_domain)
         @test back ≈ t
+        @test TensorAlgebra.isoutputview(unmatricize, m, axes_codomain, axes_domain)
+        @test TensorAlgebra.unmatricizeview(m, axes_codomain, axes_domain) === back
     end
 
     @testset "unmatricize rejects a mismatched split" begin

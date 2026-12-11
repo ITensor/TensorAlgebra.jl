@@ -1,9 +1,13 @@
+using Adapt: adapt
 using TensorAlgebra: TensorAlgebra as TA, ConjBroadcasted, PermutedDims,
     bipermutedimsopadd!, linearbroadcasted
 using Test: @test, @testset
 
-@testset "ConjBroadcasted (plain arrays)" begin
-    a = randn(ComplexF64, 3, 4)
+include("setup.jl")
+
+@testset "ConjBroadcasted (plain arrays, arraytype=$arrayt)" for arrayt in arraytypes
+    dev = adapt(arrayt)
+    a = dev(randn(ComplexF64, 3, 4))
 
     c = ConjBroadcasted(a)
     @test parent(c) === a
@@ -20,14 +24,17 @@ using Test: @test, @testset
     @test copy(c) == conj(a)
 
     # Real eltype: conj is a value no-op, but the wrapper still wraps.
-    r = randn(Float64, 2, 2)
+    r = dev(randn(Float64, 2, 2))
     cr = ConjBroadcasted(r)
     @test copy(cr) == r
     @test axes(cr) == axes(r)
 end
 
-@testset "ConjBroadcasted composes with permutation wrappers" begin
-    a = randn(ComplexF64, 2, 3, 4, 5)
+@testset "ConjBroadcasted composes with permutation wrappers (arraytype=$arrayt)" for arrayt in
+    arraytypes
+
+    dev = adapt(arrayt)
+    a = dev(randn(ComplexF64, 2, 3, 4, 5))
     w = (3, 1, 4, 2)
 
     # conj outside permute wraps a Base `PermutedDimsArray`; permute outside conj uses the
@@ -41,12 +48,12 @@ end
     for (pc, pd) in (((1, 2, 3, 4), ()), ((2, 4), (1, 3)))
         perm = (pc..., pd...)
         ref_out = permutedims(conj(permutedims(a, w)), perm)
-        dest = zeros(ComplexF64, size(ref_out)...)
+        dest = dev(zeros(ComplexF64, size(ref_out)...))
         bipermutedimsopadd!(dest, identity, c_out, pc, pd, true, false)
         @test dest ≈ ref_out
 
         ref_in = permutedims(permutedims(conj(a), w), perm)
-        dest = zeros(ComplexF64, size(ref_in)...)
+        dest = dev(zeros(ComplexF64, size(ref_in)...))
         bipermutedimsopadd!(dest, identity, c_in, pc, pd, true, false)
         @test dest ≈ ref_in
     end
