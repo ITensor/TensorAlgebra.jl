@@ -189,6 +189,21 @@ linearbroadcasted(::typeof(conj), a::ConjArray) = parent(a)
 _unwrap_conj(isconj::Bool, a) = (isconj, a)
 _unwrap_conj(isconj::Bool, a::ConjArray) = (!isconj, parent(a))
 
+_unwrap_permconj(isconj::Bool, a, perm) = (isconj, a, perm)
+function _unwrap_permconj(isconj::Bool, a::ConjArray, perm)
+    return _unwrap_permconj(!isconj, parent(a), perm)
+end
+for T in (:PermutedDimsArray, :PermutedDims)
+    @eval function _unwrap_permconj(isconj::Bool, a::$T, perm)
+        return _unwrap_permconj(isconj, parent(a), map(j -> a.perm[j], Tuple(perm)))
+    end
+end
+function _unwrap_permconj(
+        isconj::Bool, a::Base.PermutedDimsArray{<:Any, <:Any, aperm}, perm
+    ) where {aperm}
+    return _unwrap_permconj(isconj, parent(a), map(j -> aperm[j], Tuple(perm)))
+end
+
 # Each lazy conjugate is unwrapped on whichever of the `op` or `conj` names holds the generic
 # implementation, so the other name reaches it through its forward.
 function bipermutedimsopadd!(

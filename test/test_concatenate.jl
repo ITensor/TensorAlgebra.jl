@@ -1,7 +1,7 @@
 using Adapt: adapt
 using TensorAlgebra: TensorAlgebra, cat_axes, concatenate, concatenate!,
     concatenatepermconj, concatenatepermconj!, concatenatepermop, concatenatepermop!,
-    directsum
+    conjed, directsum, permuteddims
 using Test: @test, @test_throws, @testset
 
 include("setup.jl")
@@ -66,6 +66,20 @@ end
     @test concatenatepermop!(dest, (1, 2), identity, a, (1, 2), conj, b, (2, 1)) == dev(ref)
 
     @test_throws ArgumentError concatenatepermop!(dest, 1, identity, a)
+
+    # Lazy conjugates and permutations of the inputs become conjugation flags and permutations.
+    b_lazy = conjed(permuteddims(b, (2, 1)))
+    @test TensorAlgebra._unwrap_permconj(false, b_lazy, (1, 2)) == (true, b, (2, 1))
+    b_base = Base.PermutedDimsArray(conjed(b), (2, 1))
+    @test TensorAlgebra._unwrap_permconj(true, b_base, (2, 1)) == (false, b, (1, 2))
+    ref = hcat(a_cpu, conj(permutedims(b_cpu)), c_cpu)
+    @test concatenate(2, a, b_lazy, c) == dev(ref)
+    @test concatenate(2, a, b_base, c) == dev(ref)
+    dest = dev(fill(complex(NaN), 2, 10))
+    @test concatenate!(dest, 2, a, b_lazy, c) === dest
+    @test dest == dev(ref)
+    @test concatenatepermconj(1, false, permuteddims(b, (2, 1)), (2, 1), true, b, (1, 2)) ==
+        dev(vcat(b_cpu, conj(b_cpu)))
 end
 
 @testset "directsum (forwards to concatenate) (arraytype=$arrayt)" for arrayt in arraytypes

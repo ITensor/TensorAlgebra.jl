@@ -42,8 +42,8 @@ end
 
 concatenate(dims, args...) = concatenate(Val(dims), args...)
 function concatenate(dims::Val, args...)
-    style = cat_style(dims, args...)
-    dest = cat_similar(style, promote_eltypeof(args...), cat_axes(dims, args...), args...)
+    permconj_args = map(a -> _unwrap_permconj(false, a, ntuple(identity, ndims(a))), args)
+    dest = allocate_output(concatenatepermconj, dims, TupleTools.vcat(permconj_args...)...)
     return concatenate!(dest, dims, args...)
 end
 
@@ -56,13 +56,11 @@ function dims2cat(dims::Val)
     return ntuple(in(d), maximum(d))
 end
 
+# Lazy conjugates and permutations of the inputs become their conjugation flags and
+# permutations, so an overload of `concatenatepermconj!` sees the unwrapped arrays.
 function concatenate!(dest, dims, args...)
-    return concatenatepermconj!(dest, dims, identity_permconj(args...)...)
-end
-
-identity_permconj() = ()
-function identity_permconj(a, rest...)
-    return (false, a, ntuple(identity, ndims(a)), identity_permconj(rest...)...)
+    permconj_args = map(a -> _unwrap_permconj(false, a, ntuple(identity, ndims(a))), args)
+    return concatenatepermconj!(dest, dims, TupleTools.vcat(permconj_args...)...)
 end
 
 """
@@ -110,7 +108,10 @@ or `conj`.
 """
 function concatenatepermop!(dest, dims, args...)
     check_triples(args)
-    return concatenatepermconj!(dest, dims, op_to_conj(args...)...)
+    permconj_args = map(triples(args...)) do (op, a, perm)
+        return _unwrap_permconj(isopconj(op), a, perm)
+    end
+    return concatenatepermconj!(dest, dims, TupleTools.vcat(permconj_args...)...)
 end
 
 function check_triples(args)
@@ -120,8 +121,8 @@ function check_triples(args)
     )
 end
 
-op_to_conj() = ()
-op_to_conj(op, a, perm, rest...) = (isopconj(op), a, perm, op_to_conj(rest...)...)
+triples() = ()
+triples(x, y, z, rest...) = ((x, y, z), triples(rest...)...)
 
 """
     concatenatepermconj(dims, isconj₁, a₁, perm₁, isconj₂, a₂, perm₂, ...)
@@ -133,24 +134,24 @@ destination is chosen from all inputs, as for `concatenate`.
 concatenatepermconj(dims, args...) = concatenatepermconj(Val(dims), args...)
 function concatenatepermconj(dims::Val, args...)
     check_triples(args)
-    triples = triples_permconj(args...)
-    as = map(t -> t[2], triples)
+    permconj_args = TupleTools.vcat(map(t -> _unwrap_permconj(t...), triples(args...))...)
+    dest = allocate_output(concatenatepermconj, dims, permconj_args...)
+    return concatenatepermconj!(dest, dims, permconj_args...)
+end
+function allocate_output(::typeof(concatenatepermconj), dims::Val, args...)
+    as = map(t -> t[2], triples(args...))
     # The lazily permuted and conjugated inputs give the axes of the result.
-    as_permconj = map(triples) do (isconj, a, perm)
+    as_permconj = map(triples(args...)) do (isconj, a, perm)
         a_perm = permuteddims(a, perm)
         return isconj ? conjed(a_perm) : a_perm
     end
     style = cat_style(dims, as...)
-    dest =
-        cat_similar(style, promote_eltypeof(as...), cat_axes(dims, as_permconj...), as...)
-    return concatenatepermconj!(dest, dims, args...)
+    return cat_similar(
+        style, promote_eltypeof(as...), cat_axes(dims, as_permconj...), as...
+    )
 end
 function concatenatepermop(dims, args...)
     check_triples(args)
-    return concatenatepermconj(dims, op_to_conj(args...)...)
-end
-
-triples_permconj() = ()
-function triples_permconj(isconj, a, perm, rest...)
-    return ((isconj, a, perm), triples_permconj(rest...)...)
+    permconj_args = map(((op, a, perm),) -> (isopconj(op), a, perm), triples(args...))
+    return concatenatepermconj(dims, TupleTools.vcat(permconj_args...)...)
 end
