@@ -1,6 +1,8 @@
 using Adapt: adapt
-using TensorAlgebra: TensorAlgebra, cat_axes, concatenate, concatenate!, directsum
-using Test: @test, @testset
+using TensorAlgebra: TensorAlgebra, cat_axes, concatenate, concatenate!,
+    concatenatepermconj, concatenatepermconj!, concatenatepermop, concatenatepermop!,
+    directsum
+using Test: @test, @test_throws, @testset
 
 include("setup.jl")
 
@@ -30,8 +32,40 @@ include("setup.jl")
     # Element type is promoted across all inputs, not taken from the first.
     @test eltype(concatenate(1, a, b .+ 0im)) == ComplexF64
 
+    # Lower-rank inputs are stacked along a new trailing dimension.
+    @test concatenate(3, a, b) == dev(cat(a_cpu, b_cpu; dims = 3))
+
     # `cat_axes` computes the concatenated axes from the arguments.
     @test cat_axes(Val((1, 2)), a, b) == (Base.OneTo(4), Base.OneTo(6))
+end
+
+@testset "concatenatepermconj / concatenatepermop (arraytype=$arrayt)" for arrayt in
+    arraytypes
+
+    dev = adapt(arrayt)
+    a_cpu = randn(2, 3)
+    b_cpu = randn(ComplexF64, 3, 2)
+    c_cpu = randn(2, 4)
+    a, b, c = dev(a_cpu), dev(b_cpu), dev(c_cpu)
+
+    # Each input is permuted, and conjugated if asked, before it is placed.
+    ref = hcat(a_cpu, conj(permutedims(b_cpu)), c_cpu)
+    @test concatenatepermop(2, identity, a, (1, 2), conj, b, (2, 1), identity, c, (1, 2)) ==
+        dev(ref)
+    @test concatenatepermconj(2, false, a, (1, 2), true, b, (2, 1), false, c, (1, 2)) ==
+        dev(ref)
+
+    # Along several dimensions the placement is block-diagonal, and the rest of `dest` is zeroed.
+    ref = zeros(ComplexF64, 4, 6)
+    ref[1:2, 1:3] .= a_cpu
+    ref[3:4, 4:6] .= conj(permutedims(b_cpu))
+    dest = dev(fill(complex(NaN), 4, 6))
+    @test concatenatepermconj!(dest, (1, 2), false, a, (1, 2), true, b, (2, 1)) === dest
+    @test dest == dev(ref)
+    dest = dev(fill(complex(NaN), 4, 6))
+    @test concatenatepermop!(dest, (1, 2), identity, a, (1, 2), conj, b, (2, 1)) == dev(ref)
+
+    @test_throws ArgumentError concatenatepermop!(dest, 1, identity, a)
 end
 
 @testset "directsum (forwards to concatenate) (arraytype=$arrayt)" for arrayt in arraytypes
