@@ -44,8 +44,7 @@ include("setup.jl")
     g(a, b) = concatenatepermconj(2, false, a, (1, 2), true, b, (1, 2))
     h(a, b) = concatenatepermop(2, identity, a, (1, 2), conj, b, (1, 2))
     for k in (f, g, h)
-        r = VERSION ≥ v"1.11" ? @inferred(k(a, b)) : k(a, b)
-        @test r == dev(hcat(a_cpu, b_cpu))
+        @test @inferred(k(a, b)) == dev(hcat(a_cpu, b_cpu)) broken = VERSION < v"1.11"
     end
 end
 
