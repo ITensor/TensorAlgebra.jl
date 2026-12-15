@@ -76,6 +76,16 @@ end
     @test_throws ArgumentError concatenatepermop!(dest, 1, identity, a)
     @test_throws ArgumentError concatenatepermconj!(dest, 1, false, a)
     @test_throws ArgumentError concatenatepermconj(1, false, a, (1, 2), true)
+    dest = dev(zeros(ComplexF64, 2, 5))
+    # The inputs' widths add up to 5, but `c` has 4 rows where the destination has 2.
+    @test_throws DimensionMismatch concatenatepermconj!(
+        dest, 2, false, a, (1, 2), false, permutedims(c), (1, 2)
+    )
+    # The widths add up to 6, not 5.
+    @test_throws DimensionMismatch concatenatepermconj!(
+        dest, 2, false, a, (1, 2), true, b, (2, 1)
+    )
+    @test_throws ArgumentError concatenatepermconj!(dest, 2, false, a, (1, 1))
 
     # Lazy conjugates and permutations of the inputs become conjugation flags and permutations.
     b_lazy = conjed(permuteddims(b, (2, 1)))

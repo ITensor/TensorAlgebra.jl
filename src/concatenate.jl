@@ -73,25 +73,17 @@ inputs. Along several dimensions the inputs are placed block-diagonally and the 
 zeroed.
 
 Overload this, dispatching on `dest`, to customize concatenation. `concatenate!` and
-[`concatenatepermop!`](@ref) call it.
+[`concatenatepermop!`](@ref) call it. An overload checks its arguments with
+`check_input(concatenatepermconj!, dest, dims, args...)`.
 """
 function concatenatepermconj!(dest, dims, args...)
-    iszero(length(args) % 3) || throw(
-        ArgumentError("expected the inputs as triples, got $(length(args)) arguments")
-    )
+    check_input(concatenatepermconj!, dest, dims, args...)
     catdims = dims2cat(dims)
     count(!iszero, catdims)::Int > 1 && zero!(dest)
     return _concatenatepermconj!(dest, catdims, ntuple(zero, ndims(dest)), args...)
 end
 _concatenatepermconj!(dest, catdims, offsets) = dest
 function _concatenatepermconj!(dest, catdims, offsets, isconj::Bool, a, perm, rest...)
-    ndims(a) == length(perm) == ndims(dest) || throw(
-        DimensionMismatch(
-            "each input and its permutation need the destination's $(ndims(dest)) " *
-                "dimensions, got an input with $(ndims(a)) and a permutation of length " *
-                "$(length(perm))"
-        )
-    )
     iscat(d) = d ≤ length(catdims) && catdims[d]
     inds = ntuple(ndims(dest)) do d
         return iscat(d) ? offsets[d] .+ axes(a, perm[d]) : axes(dest, d)
@@ -101,6 +93,51 @@ function _concatenatepermconj!(dest, catdims, offsets, isconj::Bool, a, perm, re
         return iscat(d) ? offsets[d] + size(a, perm[d]) : offsets[d]
     end
     return _concatenatepermconj!(dest, catdims, newoffsets, rest...)
+end
+
+function check_input(::typeof(concatenatepermconj!), dest, dims, args...)
+    iszero(length(args) % 3) || throw(
+        ArgumentError("expected the inputs as triples, got $(length(args)) arguments")
+    )
+    catdims = dims2cat(dims)
+    length(catdims) ≤ ndims(dest) || throw(
+        DimensionMismatch(
+            "cannot concatenate along dimensions $dims of a destination with " *
+                "$(ndims(dest)) dimensions"
+        )
+    )
+    iscat(d) = d ≤ length(catdims) && catdims[d]
+    for i in 1:3:length(args)
+        isconj, a, perm = args[i], args[i + 1], args[i + 2]
+        ndims(a) == length(perm) == ndims(dest) || throw(
+            DimensionMismatch(
+                "each input and its permutation need the destination's $(ndims(dest)) " *
+                    "dimensions, got an input with $(ndims(a)) and a permutation of length " *
+                    "$(length(perm))"
+            )
+        )
+        isperm(perm) || throw(ArgumentError("$perm is not a permutation"))
+        for d in 1:ndims(dest)
+            iscat(d) && continue
+            ax = conjop(isconj)(axes(a, perm[d]))
+            ax == axes(dest, d) || throw(
+                DimensionMismatch(
+                    "axis $d is not concatenated, so it must match: $ax vs $(axes(dest, d))"
+                )
+            )
+        end
+    end
+    for d in eachindex(catdims)
+        catdims[d] || continue
+        len = Base.sum(i -> size(args[i + 1], args[i + 2][d]), 1:3:length(args); init = 0)
+        len == size(dest, d) || throw(
+            DimensionMismatch(
+                "the inputs have length $len along concatenated dimension $d, " *
+                    "but the destination has $(size(dest, d))"
+            )
+        )
+    end
+    return nothing
 end
 
 """
