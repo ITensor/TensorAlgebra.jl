@@ -108,10 +108,11 @@ or `conj`.
 """
 function concatenatepermop!(dest, dims, args...)
     check_triples(args)
-    permconj_args = map(_group_permconj(args...)) do (op, a, perm)
-        return _unwrap_permconj(isopconj(op), a, perm)
-    end
-    return concatenatepermconj!(dest, dims, TupleTools.vcat(permconj_args...)...)
+    return concatenatepermconj!(
+        dest,
+        dims,
+        TupleTools.vcat(_unwrap_permconjs(args...)...)...
+    )
 end
 
 function check_triples(args)
@@ -120,9 +121,6 @@ function check_triples(args)
         ArgumentError("expected the inputs as triples, got $(length(args)) arguments")
     )
 end
-
-_group_permconj() = ()
-_group_permconj(x, y, z, rest...) = ((x, y, z), _group_permconj(rest...)...)
 
 """
     concatenatepermconj(dims, isconj₁, a₁, perm₁, isconj₂, a₂, perm₂, ...)
@@ -134,15 +132,15 @@ destination is chosen from all inputs, as for `concatenate`.
 concatenatepermconj(dims, args...) = concatenatepermconj(Val(dims), args...)
 function concatenatepermconj(dims::Val, args...)
     check_triples(args)
-    permconj_args =
-        TupleTools.vcat(map(t -> _unwrap_permconj(t...), _group_permconj(args...))...)
+    permconj_args = TupleTools.vcat(_unwrap_permconjs(args...)...)
     dest = allocate_output(concatenatepermconj, dims, permconj_args...)
     return concatenatepermconj!(dest, dims, permconj_args...)
 end
 function allocate_output(::typeof(concatenatepermconj), dims::Val, args...)
-    as = map(t -> t[2], _group_permconj(args...))
+    triples = _unwrap_permconjs(args...)
+    as = map(t -> t[2], triples)
     # The lazily permuted and conjugated inputs give the axes of the result.
-    as_permconj = map(_group_permconj(args...)) do (isconj, a, perm)
+    as_permconj = map(triples) do (isconj, a, perm)
         a_perm = permuteddims(a, perm)
         return isconj ? conjed(a_perm) : a_perm
     end
@@ -153,7 +151,5 @@ function allocate_output(::typeof(concatenatepermconj), dims::Val, args...)
 end
 function concatenatepermop(dims, args...)
     check_triples(args)
-    permconj_args =
-        map(((op, a, perm),) -> (isopconj(op), a, perm), _group_permconj(args...))
-    return concatenatepermconj(dims, TupleTools.vcat(permconj_args...)...)
+    return concatenatepermconj(dims, TupleTools.vcat(_unwrap_permconjs(args...)...)...)
 end
