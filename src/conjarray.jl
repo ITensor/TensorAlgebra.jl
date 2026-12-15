@@ -209,6 +209,11 @@ _unwrap_permconjs() = ()
 function _unwrap_permconjs(flag, a, perm, rest...)
     return (_unwrap_permconj(flag, a, perm), _unwrap_permconjs(rest...)...)
 end
+function _unwrap_permconjs(args...)
+    return throw(
+        ArgumentError("expected the inputs as triples, got $(length(args)) left over")
+    )
+end
 
 # Each lazy conjugate is unwrapped on whichever of the `op` or `conj` names holds the generic
 # implementation, so the other name reaches it through its forward.

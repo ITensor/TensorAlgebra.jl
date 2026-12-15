@@ -66,6 +66,8 @@ end
     @test concatenatepermop!(dest, (1, 2), identity, a, (1, 2), conj, b, (2, 1)) == dev(ref)
 
     @test_throws ArgumentError concatenatepermop!(dest, 1, identity, a)
+    @test_throws ArgumentError concatenatepermconj!(dest, 1, false, a)
+    @test_throws ArgumentError concatenatepermconj(1, false, a, (1, 2), true)
 
     # Lazy conjugates and permutations of the inputs become conjugation flags and permutations.
     b_lazy = conjed(permuteddims(b, (2, 1)))

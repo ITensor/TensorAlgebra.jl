@@ -75,7 +75,9 @@ Overload this, dispatching on `dest`, to customize concatenation. `concatenate!`
 [`concatenatepermop!`](@ref) call it.
 """
 function concatenatepermconj!(dest, dims, args...)
-    check_triples(args)
+    iszero(length(args) % 3) || throw(
+        ArgumentError("expected the inputs as triples, got $(length(args)) arguments")
+    )
     catdims = dims2cat(dims)
     count(!iszero, catdims)::Int > 1 && zero!(dest)
     return _concatenatepermconj!(dest, catdims, ntuple(zero, ndims(dest)), args...)
@@ -107,18 +109,10 @@ Like [`concatenatepermconj!`](@ref), with each conjugation given as an `op` that
 or `conj`.
 """
 function concatenatepermop!(dest, dims, args...)
-    check_triples(args)
     return concatenatepermconj!(
         dest,
         dims,
         TupleTools.vcat(_unwrap_permconjs(args...)...)...
-    )
-end
-
-function check_triples(args)
-    iszero(length(args) % 3) && return nothing
-    return throw(
-        ArgumentError("expected the inputs as triples, got $(length(args)) arguments")
     )
 end
 
@@ -131,7 +125,6 @@ destination is chosen from all inputs, as for `concatenate`.
 """
 concatenatepermconj(dims, args...) = concatenatepermconj(Val(dims), args...)
 function concatenatepermconj(dims::Val, args...)
-    check_triples(args)
     permconj_args = TupleTools.vcat(_unwrap_permconjs(args...)...)
     dest = allocate_output(concatenatepermconj, dims, permconj_args...)
     return concatenatepermconj!(dest, dims, permconj_args...)
@@ -150,6 +143,5 @@ function allocate_output(::typeof(concatenatepermconj), dims::Val, args...)
     )
 end
 function concatenatepermop(dims, args...)
-    check_triples(args)
     return concatenatepermconj(dims, TupleTools.vcat(_unwrap_permconjs(args...)...)...)
 end
