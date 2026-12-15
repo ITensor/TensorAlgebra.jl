@@ -40,7 +40,9 @@ function cat_similar(style, ::Type{T}, ax, args...) where {T}
     return similar(BC.Broadcasted(style, identity, args, ax), T)
 end
 
-concatenate(dims, args...) = concatenate(Val(dims), args...)
+# Without `:aggressive`, a literal `dims` isn't propagated into `Val(dims)`, so the result type
+# isn't inferred.
+Base.@constprop :aggressive concatenate(dims, args...) = concatenate(Val(dims), args...)
 function concatenate(dims::Val, args...)
     permconj_args = map(a -> _unwrap_permconj(false, a, ntuple(identity, ndims(a))), args)
     dest = allocate_output(concatenatepermconj, dims, TupleTools.vcat(permconj_args...)...)
@@ -123,7 +125,9 @@ end
 Allocating forms of [`concatenatepermconj!`](@ref) and [`concatenatepermop!`](@ref). The
 destination is chosen from all inputs, as for `concatenate`.
 """
-concatenatepermconj(dims, args...) = concatenatepermconj(Val(dims), args...)
+Base.@constprop :aggressive function concatenatepermconj(dims, args...)
+    return concatenatepermconj(Val(dims), args...)
+end
 function concatenatepermconj(dims::Val, args...)
     permconj_args = TupleTools.vcat(_unwrap_permconjs(args...)...)
     dest = allocate_output(concatenatepermconj, dims, permconj_args...)
@@ -142,6 +146,6 @@ function allocate_output(::typeof(concatenatepermconj), dims::Val, args...)
         style, promote_eltypeof(as...), cat_axes(dims, as_permconj...), as...
     )
 end
-function concatenatepermop(dims, args...)
+Base.@constprop :aggressive function concatenatepermop(dims, args...)
     return concatenatepermconj(dims, TupleTools.vcat(_unwrap_permconjs(args...)...)...)
 end

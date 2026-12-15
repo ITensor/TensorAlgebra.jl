@@ -2,7 +2,7 @@ using Adapt: adapt
 using TensorAlgebra: TensorAlgebra, cat_axes, concatenate, concatenate!,
     concatenatepermconj, concatenatepermconj!, concatenatepermop, concatenatepermop!,
     conjed, directsum, permuteddims
-using Test: @test, @test_throws, @testset
+using Test: @inferred, @test, @test_throws, @testset
 
 include("setup.jl")
 
@@ -37,6 +37,14 @@ include("setup.jl")
 
     # `cat_axes` computes the concatenated axes from the arguments.
     @test cat_axes(Val((1, 2)), a, b) == (Base.OneTo(4), Base.OneTo(6))
+
+    # A literal `dims` is propagated, so the result type is inferred.
+    f(a, b) = concatenate(2, a, b)
+    g(a, b) = concatenatepermconj(2, false, a, (1, 2), true, b, (1, 2))
+    h(a, b) = concatenatepermop(2, identity, a, (1, 2), conj, b, (1, 2))
+    @test @inferred(f(a, b)) == dev(hcat(a_cpu, b_cpu))
+    @test @inferred(g(a, b)) == dev(hcat(a_cpu, b_cpu))
+    @test @inferred(h(a, b)) == dev(hcat(a_cpu, b_cpu))
 end
 
 @testset "concatenatepermconj / concatenatepermop (arraytype=$arrayt)" for arrayt in
