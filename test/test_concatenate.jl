@@ -32,8 +32,8 @@ include("setup.jl")
     # Element type is promoted across all inputs, not taken from the first.
     @test eltype(concatenate(1, a, b .+ 0im)) == ComplexF64
 
-    # Lower-rank inputs are stacked along a new trailing dimension.
-    @test concatenate(3, a, b) == dev(cat(a_cpu, b_cpu; dims = 3))
+    # Every input needs the result's rank, so stacking along a new dimension is not supported.
+    @test_throws DimensionMismatch concatenate(3, a, b)
 
     # `cat_axes` computes the concatenated axes from the arguments.
     @test cat_axes(Val((1, 2)), a, b) == (Base.OneTo(4), Base.OneTo(6))

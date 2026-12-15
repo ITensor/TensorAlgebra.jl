@@ -1,5 +1,5 @@
 # Unlike `Base.cat`, the destination is chosen from all inputs. A backend customizes allocation by
-# overloading `cat_similar` on `cat_style`, and placement by overloading `concatenate!`.
+# overloading `cat_similar` on `cat_style`, and placement by overloading `concatenatepermconj!`.
 
 import Base.Broadcast as BC
 using Base: promote_eltypeof
@@ -47,47 +47,6 @@ function concatenate(dims::Val, args...)
     return concatenate!(dest, dims, args...)
 end
 
-# The offset placement below is adapted from Base's `cat`:
-# https://github.com/JuliaLang/julia/blob/885b1cd875f101f227b345f681cc36879124d80d/base/abstractarray.jl#L1778-L1887
-_copy_or_fill!(A, inds, x) = fill!(view(A, inds...), x)
-_copy_or_fill!(A, inds, x::AbstractArray) = (A[inds...] = x)
-
-cat_size(A) = (1,)
-cat_size(A::AbstractArray) = size(A)
-cat_size(A, d) = 1
-cat_size(A::AbstractArray, d) = size(A, d)
-
-cat_indices(A, d) = Base.OneTo(1)
-cat_indices(A::AbstractArray, d) = axes(A, d)
-
-function __cat!(A, shape, catdims, X...)
-    return __cat_offset!(A, shape, catdims, ntuple(zero, length(shape)), X...)
-end
-function __cat_offset!(A, shape, catdims, offsets, x, X...)
-    # splitting the "work" on x from X... may reduce latency (fewer costly specializations)
-    newoffsets = __cat_offset1!(A, shape, catdims, offsets, x)
-    return __cat_offset!(A, shape, catdims, newoffsets, X...)
-end
-__cat_offset!(A, shape, catdims, offsets) = A
-function __cat_offset1!(A, shape, catdims, offsets, x)
-    inds = ntuple(length(offsets)) do i
-        return if (i <= length(catdims) && catdims[i])
-            offsets[i] .+ cat_indices(x, i)
-        else
-            1:shape[i]
-        end
-    end
-    _copy_or_fill!(A, inds, x)
-    newoffsets = ntuple(length(offsets)) do i
-        return if (i <= length(catdims) && catdims[i])
-            offsets[i] + cat_size(x, i)
-        else
-            offsets[i]
-        end
-    end
-    return newoffsets
-end
-
 dims2cat(dims) = dims2cat(Val(dims))
 function dims2cat(dims::Val)
     d = unval(dims)
@@ -97,18 +56,8 @@ function dims2cat(dims::Val)
     return ntuple(in(d), maximum(d))
 end
 
-# Arrays of the destination's rank go through `concatenatepermconj!`, so a backend that overloads
-# only that is used. Lower-rank inputs, stacked along new trailing dimensions, keep `Base.cat`'s
-# placement. Branching here instead of adding a typed method avoids ambiguities with backends that
-# overload `concatenate!` on their destination type.
 function concatenate!(dest, dims, args...)
-    if all(a -> a isa AbstractArray{<:Any, ndims(dest)}, args)
-        return concatenatepermconj!(dest, dims, identity_permconj(args...)...)
-    end
-    catdims = dims2cat(dims)
-    shape = map(length, cat_axes(dims, args...))
-    count(!iszero, catdims)::Int > 1 && zero!(dest)
-    return __cat!(dest, shape, catdims, args...)
+    return concatenatepermconj!(dest, dims, identity_permconj(args...)...)
 end
 
 identity_permconj() = ()
@@ -135,6 +84,13 @@ function concatenatepermconj!(dest, dims, args...)
 end
 _concatenatepermconj!(dest, catdims, offsets) = dest
 function _concatenatepermconj!(dest, catdims, offsets, isconj::Bool, a, perm, rest...)
+    ndims(a) == length(perm) == ndims(dest) || throw(
+        DimensionMismatch(
+            "each input and its permutation need the destination's $(ndims(dest)) " *
+                "dimensions, got an input with $(ndims(a)) and a permutation of length " *
+                "$(length(perm))"
+        )
+    )
     iscat(d) = d ≤ length(catdims) && catdims[d]
     inds = ntuple(ndims(dest)) do d
         return iscat(d) ? offsets[d] .+ axes(a, perm[d]) : axes(dest, d)
