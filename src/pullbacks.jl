@@ -176,7 +176,7 @@ function bipermutedimsconjadd_pullback!(
     )
     α′ = isconj ? α : conj(α)
     # In an in-place update such as `a = β * a + α * a` the two cotangents are the same array.
-    if Δsrc isa AbstractArray && Δdest isa AbstractArray && Base.mightalias(Δsrc, Δdest)
+    if mightalias(Δsrc, Δdest)
         Δdest_out = copy(Δdest)
         scale!(Δdest, conj(β))
     else
