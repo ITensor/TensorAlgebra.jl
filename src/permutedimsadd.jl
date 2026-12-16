@@ -79,6 +79,9 @@ struct PermutedDimsArray{T, N, P} <: AbstractArray{T, N}
 end
 
 Base.parent(a::PermutedDimsArray) = a.parent
+function Base.dataids(a::PermutedDimsArray{<:Any, <:Any, <:AbstractArray})
+    return Base.dataids(parent(a))
+end
 
 function permuteddims(a::PermutedDimsArray, perm)
     return PermutedDimsArray(parent(a), map(i -> a.perm[i], Tuple(perm)))
@@ -205,6 +208,9 @@ function check_input(
     axes_src = map(p -> axes(src, p), perm)
     axes(dest) == map(conjop(isconj), axes_src) ||
         throw(DimensionMismatch("destination axes do not match permuted source axes"))
+    # An in-place update `dest = β * dest + α * dest` is elementwise, so it may alias.
+    isidentitybiperm(perm_codomain, perm_domain) || !mightalias(dest, src) ||
+        throw(ArgumentError("output tensor must not be aliased with input tensor"))
     return nothing
 end
 # Deprecated key, still called downstream.
@@ -220,7 +226,8 @@ end
     bipermutedimsopadd!(dest, op, src, perm_codomain, perm_domain, α, β) -> dest
 
 `dest = β * dest + α * permutedims(op.(src), (perm_codomain..., perm_domain...))`, where `op`
-is `identity` or `conj`. Overload this to customize permuting.
+is `identity` or `conj`. `dest` must not alias `src` unless the permutation is the identity.
+Overload this to customize permuting.
 """
 function bipermutedimsopadd!(
         dest, op, src,
@@ -230,11 +237,14 @@ function bipermutedimsopadd!(
     perm = (perm_codomain..., perm_domain...)
     check_input(bipermutedimsconjadd!, dest, isopconj(op), src, perm_codomain, perm_domain)
 
-    src′ = permuteddims(src, perm)
-    if SV.isstrided(dest) && SV.isstrided(src′)
-        _conjadd!(SV.StridedView(dest), isopconj(op), SV.StridedView(src′), α, β)
+    # Permute the `StridedView` directly, since `permuteddims` of an array returns a
+    # `Base.PermutedDimsArray`, whose type depends on the runtime value of `perm`. Use
+    # `permuteddims` here once it returns a `PermutedDimsArray`.
+    if SV.isstrided(dest) && SV.isstrided(src)
+        src′ = Base.permutedims(SV.StridedView(src), perm)
+        _conjadd!(SV.StridedView(dest), isopconj(op), src′, α, β)
     else
-        _conjadd!(dest, isopconj(op), src′, α, β)
+        _conjadd!(dest, isopconj(op), permuteddims(src, perm), α, β)
     end
     return dest
 end

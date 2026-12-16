@@ -78,6 +78,17 @@ Base.axes(a::NotAnArray, d::Int) = axes(a.parent, d)
             end
         end
     end
+    @testset "aliased destination (arraytype=$arrayt)" for arrayt in arraytypes
+        dev = adapt(arrayt)
+        a = dev(randn(3, 3))
+        a0 = copy(a)
+        bipermutedimsopadd!(a, identity, a, (1,), (2,), 2.0, 3.0)
+        @test a ≈ 5 * a0
+        @test_throws ArgumentError bipermutedimsopadd!(a, identity, a, (2,), (1,), 2.0, 3.0)
+        @test_throws ArgumentError bipermutedimsopadd!(
+            a, identity, view(a, :, :), (2,), (1,), 2.0, 3.0
+        )
+    end
     @testset "permuteddims dispatch (arraytype=$arrayt)" for arrayt in arraytypes
         a = adapt(arrayt)(randn(2, 3, 4))
         # An `AbstractArray` gets a `Base.PermutedDimsArray` view.
@@ -270,6 +281,18 @@ Base.axes(a::NotAnArray, d::Int) = axes(a.parent, d)
             dest = dev(fill(2.0, 4, 2, 3))
             bipermutedimsopadd!(dest, op, src, (3, 1), (2,), 0, 3)
             @test Array(dest) == fill(6.0, 4, 2, 3)
+        end
+    end
+    @testset "bipermutedimsopadd! on strided arrays does not allocate" begin
+        # Allocation counts are only meaningful for CPU arrays, so this doesn't loop over
+        # `arraytypes`. Julia 1.10 heap-allocates the `StridedView`s of an `Array`.
+        f!(dest, src, pc, pd, β) = bipermutedimsopadd!(dest, identity, src, pc, pd, 2.0, β)
+        src = randn(2, 3, 4, 5)
+        dest = randn(4, 5, 2, 3)
+        for β in (0.0, 3.0)
+            f!(dest, src, (3, 4), (1, 2), β)
+            @test (@allocated f!(dest, src, (3, 4), (1, 2), β)) == 0 broken =
+                VERSION < v"1.11"
         end
     end
     @testset "permutedims / permutedims! (out-of-place, arraytype=$arrayt)" for arrayt in
