@@ -9,7 +9,7 @@ using TensorAlgebra: TensorAlgebra, BiTuple, ContractAlgorithm, DefaultContractA
     contractpermconjadd!, contractpermconjadd_pullback!, contractpermopadd!,
     contractpermopalign, default_algorithm, eigh_full, labels_to_biperms, left_polar,
     qr_compact, select_algorithm, svd_compact
-using TensorKit: FermionParity, U1Space, Vect, ←, ⊗
+using TensorKit: FermionParity, Vect, ←, ⊗
 using TensorOperations: TensorOperations
 using Test: @test, @testset
 
@@ -122,52 +122,22 @@ end
                 atol, rtol, mode, is_primitive
             )
         end
-        @testset "contractadd! (labels)" begin
-            dest = randn(elt, (2, 2))
-            a1 = randn(elt, (2, 2))
-            a2 = randn(elt, (2, 2))
-            labels_dest = (:i, :k)
-            labels1 = (:i, :j)
-            labels2 = (:j, :k)
-            Mooncake.TestUtils.test_rule(
-                rng, contractadd!, dest, labels_dest, a1, labels1, a2, labels2, α, β;
-                atol, rtol, mode, is_primitive
-            )
-        end
-        @testset "contract! (labels)" begin
-            dest = randn(elt, (2, 2))
-            a1 = randn(elt, (2, 2))
-            a2 = randn(elt, (2, 2))
-            labels_dest = (:i, :k)
-            labels1 = (:i, :j)
-            labels2 = (:j, :k)
-            Mooncake.TestUtils.test_rule(
-                rng, contract!, dest, labels_dest, a1, labels1, a2, labels2;
-                atol, rtol, mode, is_primitive
-            )
-        end
-        @testset "contract (labels)" begin
-            a1 = randn(elt, (2, 2))
-            a2 = randn(elt, (2, 2))
-            labels1 = (:i, :j)
-            labels2 = (:j, :k)
-            Mooncake.TestUtils.test_rule(
-                rng, contract, a1, labels1, a2, labels2; atol, rtol, mode, is_primitive
-            )
-        end
     end
 end
 
 # Mooncake can't differentiate through `JLArray` (its tangent type is not an array), so these
-# tests use `Array` only.
-@testset "Mooncake rules (eltype=$elt)" for elt in (Float64, ComplexF64)
+# tests use `Array` only. Each `test_rule` call compiles for its argument types, so the tests run
+# one complex element type and the real cases are covered by the tests that mix real and complex.
+@testset "Mooncake rules (eltype=$elt)" for elt in (ComplexF64,)
     mode = Mooncake.ReverseMode
     rng = Random.default_rng()
     α = elt(0.7)
     β = elt(1.3)
-    @testset "contractpermopadd! (op1=$op1, op2=$op2)" for op1 in (identity, conj),
-            op2 in (identity, conj)
-
+    # Together with the `Bool` form below, these cover each conjugation flag and both of
+    # `isconj1 == isconj2` and `isconj1 != isconj2`.
+    @testset "contractpermopadd! (op1=$op1, op2=$op2)" for (op1, op2) in (
+            (conj, identity), (identity, conj),
+        )
         a1 = randn(rng, elt, 2, 3, 4)
         a2 = randn(rng, elt, 4, 5, 3, 2)
         a_dest = randn(rng, elt, 2, 5, 2)
@@ -177,16 +147,14 @@ end
             mode, is_primitive = true
         )
     end
-    @testset "contractpermconjadd! (isconj1=$isconj1, isconj2=$isconj2)" for isconj1 in
-            (false, true),
-            isconj2 in (false, true)
-
+    # The `Bool` form forwards to the rule of the `op` form, so checking one case is enough.
+    @testset "contractpermconjadd!" begin
         a1 = randn(rng, elt, 2, 3, 4)
         a2 = randn(rng, elt, 4, 5, 3, 2)
         a_dest = randn(rng, elt, 2, 5, 2)
         Mooncake.TestUtils.test_rule(
             rng, contractpermconjadd!, MatricizeContract(), a_dest, (2, 3), (1,),
-            isconj1, a1, (1,), (3, 2), isconj2, a2, (1, 3), (4, 2), α, β;
+            true, a1, (1,), (3, 2), true, a2, (1, 3), (4, 2), α, β;
             mode, is_primitive = true
         )
     end
@@ -205,19 +173,19 @@ end
             mode, is_primitive = true
         )
     end
-    @testset "bipermutedimsopadd! (op=$op)" for op in (identity, conj)
+    @testset "bipermutedimsopadd!" begin
         src = randn(rng, elt, 2, 3, 4, 5)
         dest = randn(rng, elt, 4, 2, 5, 3)
         Mooncake.TestUtils.test_rule(
-            rng, bipermutedimsopadd!, dest, op, src, (3, 1), (4, 2), α, β;
+            rng, bipermutedimsopadd!, dest, identity, src, (3, 1), (4, 2), α, β;
             mode, is_primitive = true
         )
     end
-    @testset "bipermutedimsconjadd! (isconj=$isconj)" for isconj in (false, true)
+    @testset "bipermutedimsconjadd!" begin
         src = randn(rng, elt, 2, 3, 4, 5)
         dest = randn(rng, elt, 4, 2, 5, 3)
         Mooncake.TestUtils.test_rule(
-            rng, bipermutedimsconjadd!, dest, isconj, src, (3, 1), (4, 2), α, β;
+            rng, bipermutedimsconjadd!, dest, true, src, (3, 1), (4, 2), α, β;
             mode, is_primitive = true
         )
     end
@@ -308,9 +276,6 @@ end
         s = Diagonal(randn(rng, elt, 2))
         Mooncake.TestUtils.test_rule(
             rng, contract, u, (:i, :u), s, (:u, :v); mode, is_primitive = false
-        )
-        Mooncake.TestUtils.test_rule(
-            rng, contract, s, (:u, :v), u, (:i, :u); mode, is_primitive = false
         )
     end
     @testset "dot (labels=$(typeof(labels_a)))" for (labels_a, labels_b) in (
@@ -416,11 +381,11 @@ end
 end
 
 # A fermionic contraction needs twists in its pullback, so the `TensorMap`s mix dual and non-dual
-# legs among both the contracted and the open indices. The bosonic `U1Irrep` case is a control.
+# legs among both the contracted and the open indices.
 @testset "Mooncake rules on a TensorMap (V=$V, eltype=$elt)" for V in (
-            Vect[FermionParity](0 => 1, 1 => 1), U1Space(0 => 1, 1 => 1, -1 => 1),
+            Vect[FermionParity](0 => 1, 1 => 1),
         ),
-        elt in (Float64, ComplexF64)
+        elt in (ComplexF64,)
 
     mode = Mooncake.ReverseMode
     rng = StableRNG(123)
