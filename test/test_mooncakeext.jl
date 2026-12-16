@@ -3,13 +3,24 @@ using Mooncake: Mooncake
 using Random: Random
 using StableRNGs: StableRNG
 using TensorAlgebra: TensorAlgebra, BiTuple, ContractAlgorithm, DefaultContractAlgorithm,
-    MatricizeContract, allocate_output, biperm, bipermutedims, bipermutedimsconjadd!,
-    bipermutedimsopadd!, check_input, conjed, contract, contract!, contract_labels,
-    contractadd!, contractalign, contractpermadd!, contractpermalign, contractpermconjadd!,
-    contractpermopadd!, contractpermopalign, default_algorithm, eigh_full,
-    labels_to_biperms, left_polar, qr_compact, select_algorithm, svd_compact
+    MatricizeContract, TensorOperationsContract, allocate_output, biperm, bipermutedims,
+    bipermutedimsconjadd!, bipermutedimsopadd!, check_input, conjed, contract, contract!,
+    contract_labels, contractadd!, contractalign, contractpermadd!, contractpermalign,
+    contractpermconjadd!, contractpermconjadd_pullback!, contractpermopadd!,
+    contractpermopalign, default_algorithm, eigh_full, labels_to_biperms, left_polar,
+    qr_compact, select_algorithm, svd_compact
 using TensorKit: FermionParity, U1Space, Vect, ←, ⊗
+using TensorOperations: TensorOperations
 using Test: @test, @testset
+
+# Counts its contractions, to check which algorithm the pullback runs.
+struct CountingContract <: ContractAlgorithm
+    count::Base.RefValue{Int}
+end
+function TensorAlgebra.contractpermopadd!(algorithm::CountingContract, args...)
+    algorithm.count[] += 1
+    return contractpermopadd!(MatricizeContract(), args...)
+end
 
 @testset "MooncakeExt" begin
     elt = Float64
@@ -234,6 +245,27 @@ end
             conj, a1, (1,), (3, 2), identity, a2, (1, 3), (4, 2), α, β;
             mode, is_primitive = true, unsafe_perturb = true
         )
+    end
+    @testset "contractpermopadd! (TensorOperationsContract)" begin
+        a1 = randn(rng, elt, 2, 3, 4)
+        a2 = randn(rng, elt, 4, 5, 3, 2)
+        a_dest = randn(rng, elt, 2, 5, 2)
+        Mooncake.TestUtils.test_rule(
+            rng, contractpermopadd!, TensorOperationsContract(), a_dest, (2, 3), (1,),
+            conj, a1, (1,), (3, 2), identity, a2, (1, 3), (4, 2), α, β;
+            mode, is_primitive = true
+        )
+    end
+    @testset "contractpermconjadd_pullback! uses the algorithm" begin
+        a1 = randn(rng, elt, 2, 3, 4)
+        a2 = randn(rng, elt, 4, 5, 3, 2)
+        a_dest = randn(rng, elt, 2, 5, 2)
+        algorithm = CountingContract(Ref(0))
+        contractpermconjadd_pullback!(
+            algorithm, randn(rng, elt, 2, 5, 2), zero(a1), zero(a2),
+            a_dest, (2, 3), (1,), true, a1, (1,), (3, 2), false, a2, (1, 3), (4, 2), α, β
+        )
+        @test algorithm.count[] == 2
     end
     @testset "bipermutedimsopadd! (Diagonal source)" begin
         src = Diagonal(randn(rng, elt, 3))
