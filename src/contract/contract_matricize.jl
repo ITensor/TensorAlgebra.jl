@@ -122,7 +122,7 @@ function contractpermconjadd_layout!(
     # A conjugated complex `StridedView` is a different type, so that case takes the generic path.
     if SV.isstrided(a_dest) && SV.isstrided(a1) && SV.isstrided(a2) &&
             (!isconj1 || eltype(a1) <: Real) && (!isconj2 || eltype(a2) <: Real)
-        return contractadd_strided!(
+        return contractpermadd_strided!(
             a_dest, perm_dest_codomain, perm_dest_domain,
             a1, perm1_codomain, perm1_domain,
             a2, perm2_codomain, perm2_domain,
@@ -148,7 +148,7 @@ end
 # The layout of strided arrays as `StridedView` matrices. Views and copies have the same type,
 # unlike the `Matrix`, `Transpose` and `Adjoint` of the generic path, so the matrix product
 # dispatches statically.
-function contractadd_strided!(
+function contractpermadd_strided!(
         a_dest, perm_dest_codomain, perm_dest_domain,
         a1, perm1_codomain, perm1_domain,
         a2, perm2_codomain, perm2_domain,
