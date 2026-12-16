@@ -186,18 +186,20 @@ function infer_aux_space_tensormap(
     return S(seccounts...)
 end
 
-# ================================  bipermutedimsopadd!  =====================================
-# Delegate to TensorKit's TensorOperations interface: `tensoradd!` realizes the permutation, the
-# data conjugation (via `adjoint` internally), and the `α`/`β` scaling in one call.
+# ================================  bipermutedimsconjadd!  ===================================
+# TensorKit permutes and contracts `TensorMap`s through TensorOperations' interface.
+function TensorAlgebra.default_backend(f, ::Type{<:Tuple{Vararg{AbstractTensorMap}}})
+    return TO.DefaultBackend()
+end
 function TensorAlgebra.bipermutedimsopadd!(
         dest::AbstractTensorMap, op, src::AbstractTensorMap,
         perm_codomain, perm_domain, α::Number, β::Number
     )
-    conjA = op === conj
-    (op === identity || conjA) ||
+    (op === identity || op === conj) ||
         throw(ArgumentError("`op` must be `identity` or `conj`, got `$op`"))
-    TO.tensoradd!(dest, src, (perm_codomain, perm_domain), conjA, α, β)
-    return dest
+    return TensorAlgebra.bipermutedimsconjadd!(
+        dest, op === conj, src, perm_codomain, perm_domain, α, β
+    )
 end
 
 # ==================================  matricize / unmatricize  ==============================
@@ -276,7 +278,37 @@ function TensorAlgebra.default_algorithm(
         ::typeof(TensorAlgebra.contract!),
         ::Type{<:Tuple{AbstractTensorMap, AbstractTensorMap, AbstractTensorMap}}
     )
-    return TensorAlgebra.ContractAlgorithm(TO.DefaultBackend())
+    return TensorAlgebra.MatricizeContract()
+end
+# TensorKit's contraction permutes the blocks into matrices and multiplies them, so it implements
+# `MatricizeContract` with a TensorOperations backend for the blocks.
+function TensorAlgebra.contractpermopadd!(
+        algorithm::TensorAlgebra.MatricizeContract,
+        a_dest::AbstractTensorMap, perm_dest_codomain, perm_dest_domain,
+        op1, a1::AbstractTensorMap, perm1_codomain, perm1_domain,
+        op2, a2::AbstractTensorMap, perm2_codomain, perm2_domain,
+        α::Number, β::Number
+    )
+    backend = TensorAlgebra.resolve_backend(
+        TensorAlgebra.contract!, algorithm.backend, (a_dest, a1, a2)
+    )
+    backend isa TO.AbstractBackend || throw(
+        ArgumentError(
+            "contracting `TensorMap`s requires a TensorOperations backend, got `$backend`"
+        )
+    )
+    algorithm.permute_alg === TensorAlgebra.DefaultAlgorithm() || throw(
+        ArgumentError(
+            "`permute_alg` can't be set when contracting `TensorMap`s, which TensorKit permutes"
+        )
+    )
+    return TO.tensorcontract!(
+        a_dest,
+        a1, Tuple.((perm1_codomain, perm1_domain)), TensorAlgebra.isopconj(op1),
+        a2, Tuple.((perm2_codomain, perm2_domain)), TensorAlgebra.isopconj(op2),
+        Tuple.((perm_dest_codomain, perm_dest_domain)),
+        α, β, backend, TO.DefaultAllocator()
+    )
 end
 
 # ==================================  linear-combination broadcast  =========================

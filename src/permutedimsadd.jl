@@ -239,14 +239,64 @@ function bipermutedimsopadd!(
     return dest
 end
 
-# Forwards to the `op` form, which downstream packages overload. Flip in the next breaking
-# release.
 """
-    bipermutedimsconjadd!(dest, isconj::Bool, src, perm_codomain, perm_domain, α, β) -> dest
+    DirectPermute(; backend = DefaultBackend())
 
-[`bipermutedimsopadd!`](@ref) with `op = isconj ? conj : identity`.
+Permute with `backend` doing the whole permutation, for example [`NativeBackend`](@ref) or a
+TensorOperations backend. The default permutation algorithm.
+"""
+struct DirectPermute{Backend} <: AbstractAlgorithm
+    backend::Backend
+end
+DirectPermute(; backend = DefaultBackend()) = DirectPermute(backend)
+
+function default_algorithm(
+        ::typeof(bipermutedimsconjadd!), ::Type{<:Tuple{Any, Any}};
+        backend = DefaultBackend()
+    )
+    return DirectPermute(; backend)
+end
+
+"""
+    bipermutedimsconjadd!(
+        dest, isconj::Bool, src, perm_codomain, perm_domain, α, β; alg = nothing, backend = nothing
+    ) -> dest
+    bipermutedimsconjadd!(
+        alg, dest, isconj::Bool, src, perm_codomain, perm_domain, α, β
+    ) -> dest
+
+[`bipermutedimsopadd!`](@ref) with `op = isconj ? conj : identity`, using the algorithm `alg`,
+selected by [`TensorAlgebra.select_algorithm`](@ref). Passing only `backend` uses the default
+algorithm with that backend. An array type overloads the second form for the algorithms it
+supports.
 """
 function bipermutedimsconjadd!(
+        dest, isconj::Bool, src, perm_codomain, perm_domain, α::Number, β::Number;
+        alg = nothing, backend = nothing
+    )
+    kwargs = isnothing(backend) ? (;) : (; backend)
+    algorithm = select_algorithm(bipermutedimsconjadd!, alg, (dest, src); kwargs...)
+    return bipermutedimsconjadd!(
+        algorithm, dest, isconj, src, perm_codomain, perm_domain, α, β
+    )
+end
+function bipermutedimsconjadd!(
+        algorithm::DirectPermute,
+        dest, isconj::Bool, src, perm_codomain, perm_domain, α::Number, β::Number
+    )
+    backend = resolve_backend(bipermutedimsconjadd!, algorithm.backend, (dest, src))
+    return bipermutedimsconjadd_direct!(
+        backend, dest, isconj, src, perm_codomain, perm_domain, α, β
+    )
+end
+
+# The backend level of `DirectPermute`, overloaded for each backend type.
+function bipermutedimsconjadd_direct! end
+
+# Forwards to the `op` form, which downstream packages overload. Move the implementation here in
+# the next breaking release.
+function bipermutedimsconjadd_direct!(
+        ::NativeBackend,
         dest, isconj::Bool, src, perm_codomain, perm_domain, α::Number, β::Number
     )
     return bipermutedimsopadd!(dest, conjop(isconj), src, perm_codomain, perm_domain, α, β)

@@ -8,6 +8,7 @@ using TensorAlgebra: TensorAlgebra, contract, contractalign, eig_full, eig_vals,
     tryflattenlinear, tryproject, unchecked_project, unmatricize, zeros_map
 using TensorKit: TensorKit, @tensor, AbstractTensorMap, DiagonalTensorMap, Irrep, Rep, SU₂,
     TensorMap, U₁, dim, dual, fuse, isomorphism, randn, reduceddim, space, storagetype, ←, ⊗
+using TensorOperations: TensorOperations as TO
 using Test: @test, @test_throws, @testset
 
 # A shared bond contracts when it sits in one operand's domain and the other's codomain, i.e.
@@ -288,6 +289,22 @@ using Test: @test, @test_throws, @testset
         te = TensorAlgebra.permutedims(t, (), (3, 1, 2))
         @test space(te) == (one(A1) ← (B ⊗ dual(A1) ⊗ dual(A2)))
         @test convert(Array, te) == ref
+
+        # TensorKit permutes with a TensorOperations backend, `DefaultBackend` by default.
+        @test TensorAlgebra.default_backend(
+            TensorAlgebra.bipermutedimsconjadd!,
+            (dest, t)
+        ) ===
+            TO.DefaultBackend()
+        for kwargs in (
+                (; alg = TensorAlgebra.DirectPermute()),
+                (; alg = TensorAlgebra.DirectPermute(; backend = TO.DefaultBackend())),
+                (; backend = TO.DefaultBackend()),
+            )
+            dest = similar_map(t, elt, (dual(B), A1, A2), ())
+            TensorAlgebra.permutedims!(dest, t, (3, 1, 2); kwargs...)
+            @test convert(Array, dest) == ref
+        end
     end
 
     # A linear combination of `TensorMap`s flattens to a `LinearBroadcasted` that materializes
