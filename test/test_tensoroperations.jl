@@ -3,7 +3,7 @@ using TensorAlgebra: TensorAlgebra, ContractAlgorithm, DirectContract, DirectPer
     MatricizeContract, TensorOperationsContract, contract, contract!
 using TensorOperations: @tensor, DefaultAllocator, DefaultBackend, ManualAllocator,
     StridedBLAS, StridedNative, ncon, tensorcontract
-using Test: @inferred, @test, @testset
+using Test: @inferred, @test, @test_throws, @testset
 
 include("setup.jl")
 
