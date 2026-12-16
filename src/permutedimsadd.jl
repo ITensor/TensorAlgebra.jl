@@ -208,6 +208,9 @@ function check_input(
     axes_src = map(p -> axes(src, p), perm)
     axes(dest) == map(conjop(isconj), axes_src) ||
         throw(DimensionMismatch("destination axes do not match permuted source axes"))
+    # An in-place update `dest = β * dest + α * dest` is elementwise, so it may alias.
+    isidentitybiperm(perm_codomain, perm_domain) || !mightalias(dest, src) ||
+        throw(ArgumentError("output tensor must not be aliased with input tensor"))
     return nothing
 end
 # Deprecated key, still called downstream.
@@ -223,7 +226,8 @@ end
     bipermutedimsopadd!(dest, op, src, perm_codomain, perm_domain, α, β) -> dest
 
 `dest = β * dest + α * permutedims(op.(src), (perm_codomain..., perm_domain...))`, where `op`
-is `identity` or `conj`. Overload this to customize permuting.
+is `identity` or `conj`. `dest` must not alias `src` unless the permutation is the identity.
+Overload this to customize permuting.
 """
 function bipermutedimsopadd!(
         dest, op, src,

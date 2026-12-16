@@ -78,6 +78,17 @@ Base.axes(a::NotAnArray, d::Int) = axes(a.parent, d)
             end
         end
     end
+    @testset "aliased destination (arraytype=$arrayt)" for arrayt in arraytypes
+        dev = adapt(arrayt)
+        a = dev(randn(3, 3))
+        a0 = copy(a)
+        bipermutedimsopadd!(a, identity, a, (1,), (2,), 2.0, 3.0)
+        @test a ≈ 5 * a0
+        @test_throws ArgumentError bipermutedimsopadd!(a, identity, a, (2,), (1,), 2.0, 3.0)
+        @test_throws ArgumentError bipermutedimsopadd!(
+            a, identity, view(a, :, :), (2,), (1,), 2.0, 3.0
+        )
+    end
     @testset "permuteddims dispatch (arraytype=$arrayt)" for arrayt in arraytypes
         a = adapt(arrayt)(randn(2, 3, 4))
         # An `AbstractArray` gets a `Base.PermutedDimsArray` view.
