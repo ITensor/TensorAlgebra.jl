@@ -1,9 +1,12 @@
+using LinearAlgebra: diag
 using Mooncake: Mooncake
 using Random: Random
-using TensorAlgebra: BiTuple, ContractAlgorithm, DefaultContractAlgorithm,
-    MatricizeContract, allocate_output, biperm, check_input, contract, contract!,
-    contract_labels, contractadd!, contractpermadd!, contractpermalign, contractpermopadd!,
-    contractpermopalign, default_algorithm, labels_to_biperms, select_algorithm
+using TensorAlgebra: TensorAlgebra, BiTuple, ContractAlgorithm, DefaultContractAlgorithm,
+    MatricizeContract, allocate_output, biperm, bipermutedims, bipermutedimsopadd!,
+    check_input, conjed, contract, contract!, contract_labels, contractadd!, contractalign,
+    contractpermadd!, contractpermalign, contractpermopadd!, contractpermopalign,
+    default_algorithm, eigh_full, labels_to_biperms, left_polar, qr_compact,
+    select_algorithm, svd_compact
 using Test: @test, @testset
 
 @testset "MooncakeExt" begin
@@ -127,5 +130,152 @@ using Test: @test, @testset
                 rng, contract, a1, labels1, a2, labels2; atol, rtol, mode, is_primitive
             )
         end
+    end
+end
+
+# Mooncake can't differentiate through `JLArray` (its tangent type is not an array), so these
+# tests use `Array` only.
+@testset "Mooncake rules (eltype=$elt)" for elt in (Float64, ComplexF64)
+    mode = Mooncake.ReverseMode
+    rng = Random.default_rng()
+    α = elt(0.7)
+    β = elt(1.3)
+    @testset "contractpermopadd! (op1=$op1, op2=$op2)" for op1 in (identity, conj),
+            op2 in (identity, conj)
+
+        a1 = randn(rng, elt, 2, 3, 4)
+        a2 = randn(rng, elt, 4, 5, 3, 2)
+        a_dest = randn(rng, elt, 2, 5, 2)
+        Mooncake.TestUtils.test_rule(
+            rng, contractpermopadd!, MatricizeContract(), a_dest, (2, 3), (1,),
+            op1, a1, (1,), (3, 2), op2, a2, (1, 3), (4, 2), α, β;
+            mode, is_primitive = true
+        )
+    end
+    @testset "contractpermopadd! (real and complex)" begin
+        a1 = randn(rng, real(elt), 2, 3, 4)
+        a2 = randn(rng, complex(elt), 4, 5, 3)
+        a_dest = randn(rng, complex(elt), 5, 2)
+        Mooncake.TestUtils.test_rule(
+            rng, contractpermopadd!, MatricizeContract(), a_dest, (2,), (1,),
+            conj, a1, (1,), (3, 2), identity, a2, (1, 3), (2,), real(α), β;
+            mode, is_primitive = true
+        )
+        Mooncake.TestUtils.test_rule(
+            rng, contractpermopadd!, MatricizeContract(), a_dest, (1,), (2,),
+            conj, a2, (2,), (3, 1), identity, a1, (2, 3), (1,), true, false;
+            mode, is_primitive = true
+        )
+    end
+    @testset "bipermutedimsopadd! (op=$op)" for op in (identity, conj)
+        src = randn(rng, elt, 2, 3, 4, 5)
+        dest = randn(rng, elt, 4, 2, 5, 3)
+        Mooncake.TestUtils.test_rule(
+            rng, bipermutedimsopadd!, dest, op, src, (3, 1), (4, 2), α, β;
+            mode, is_primitive = true
+        )
+    end
+    @testset "bipermutedimsopadd! (real and complex)" begin
+        src = randn(rng, real(elt), 2, 3, 4)
+        dest = randn(rng, complex(elt), 4, 2, 3)
+        Mooncake.TestUtils.test_rule(
+            rng, bipermutedimsopadd!, dest, conj, src, (3, 1), (2,), complex(α), real(β);
+            mode, is_primitive = true
+        )
+    end
+    @testset "bipermutedimsopadd! (lazy source)" begin
+        dest = randn(rng, elt, 4, 2, 3)
+        src = conjed(randn(rng, elt, 2, 3, 4))
+        Mooncake.TestUtils.test_rule(
+            rng, bipermutedimsopadd!, dest, identity, src, (3, 1), (2,), α, β;
+            mode, is_primitive = false
+        )
+        src = TensorAlgebra.PermutedDimsArray(randn(rng, elt, 3, 2, 4), (2, 1, 3))
+        # `unsafe_perturb`, since the test perturbs `src` through its default constructor.
+        Mooncake.TestUtils.test_rule(
+            rng, bipermutedimsopadd!, dest, identity, src, (3, 1), (2,), α, β;
+            mode, is_primitive = false, unsafe_perturb = true
+        )
+    end
+    @testset "contract with labels" begin
+        a1 = randn(rng, elt, 2, 3, 4)
+        a2 = randn(rng, elt, 4, 5, 3, 2)
+        labels1 = (:a, :j, :k)
+        labels2 = (:k, :b, :j, :c)
+        Mooncake.TestUtils.test_rule(
+            rng, contract, a1, labels1, a2, labels2; mode, is_primitive = false
+        )
+        Mooncake.TestUtils.test_rule(
+            rng, contractalign, (:c, :b, :a), a1, labels1, a2, labels2;
+            mode, is_primitive = false
+        )
+        a_dest = randn(rng, elt, 2, 5, 2)
+        Mooncake.TestUtils.test_rule(
+            rng, contract!, a_dest, (:c, :b, :a), a1, labels1, a2, labels2;
+            mode, is_primitive = false
+        )
+        Mooncake.TestUtils.test_rule(
+            rng, contractadd!, a_dest, (:c, :b, :a), a1, labels1, a2, labels2, α, β;
+            mode, is_primitive = false
+        )
+    end
+    @testset "permutedims" begin
+        a = randn(rng, elt, 2, 3, 4, 5)
+        Mooncake.TestUtils.test_rule(
+            rng, TensorAlgebra.permutedims, a, (3, 1, 4, 2); mode, is_primitive = false
+        )
+        Mooncake.TestUtils.test_rule(
+            rng, bipermutedims, a, (3, 1), (4, 2); mode, is_primitive = false
+        )
+    end
+    # The losses only depend on gauge-invariant quantities: the spectrum and the reconstructed
+    # input or projectors.
+    @testset "factorizations" begin
+        labels_a = (:a, :b, :c, :d)
+        labels_codomain = (:c, :a)
+        labels_domain = (:d, :b)
+        a = randn(rng, elt, 2, 3, 4, 2)
+        w = randn(rng, elt, size(a))
+        function svd_loss(a, w)
+            u, s, vᴴ = svd_compact(a, labels_a, labels_codomain, labels_domain)
+            us = contractalign((:c, :a, :r′), u, (:c, :a, :r), Matrix(s), (:r, :r′))
+            usvᴴ = contractalign(labels_a, us, (:c, :a, :r′), vᴴ, (:r′, :d, :b))
+            return sum(diag(s) .^ 3) + real(sum(w .* usvᴴ))
+        end
+        Mooncake.TestUtils.test_rule(rng, svd_loss, a, w; mode, is_primitive = false)
+
+        w_projector = randn(rng, elt, 4, 2, 4, 2)
+        function qr_loss(a, w, w_projector)
+            q, r = qr_compact(a, labels_a, labels_codomain, labels_domain)
+            qr = contractalign(labels_a, q, (:c, :a, :r), r, (:r, :d, :b))
+            projector = contractalign(
+                (:c, :a, :c′, :a′), q, (:c, :a, :r), conj(q), (:c′, :a′, :r)
+            )
+            return real(sum(w .* qr)) + real(sum(w_projector .* projector))
+        end
+        Mooncake.TestUtils.test_rule(
+            rng, qr_loss, a, w, w_projector; mode, is_primitive = false
+        )
+
+        function polar_loss(a, w)
+            u, p = left_polar(a, labels_a, labels_codomain, labels_domain)
+            return real(sum(w .* u)) + real(sum(abs2, p))
+        end
+        Mooncake.TestUtils.test_rule(
+            rng, polar_loss, a, randn(rng, elt, 4, 2, 6); mode, is_primitive = false
+        )
+
+        b = randn(rng, elt, 2, 3, 2, 3)
+        w = randn(rng, elt, 2, 3, 2, 3)
+        function eigh_loss(b, w)
+            h = b .+ conj.(TensorAlgebra.permutedims(b, (3, 4, 1, 2)))
+            d, v = eigh_full(h, (1, 2), (3, 4))
+            vd = contractalign((:a, :b, :r′), v, (:a, :b, :r), Matrix(d), (:r, :r′))
+            vdvᴴ = contractalign(
+                (:a, :b, :a′, :b′), vd, (:a, :b, :r′), conj(v), (:a′, :b′, :r′)
+            )
+            return sum(diag(d) .^ 3) + real(sum(w .* vdvᴴ))
+        end
+        Mooncake.TestUtils.test_rule(rng, eigh_loss, b, w; mode, is_primitive = false)
     end
 end
