@@ -4,9 +4,9 @@ using Mooncake: Mooncake, @is_primitive, @zero_derivative, CoDual, DefaultCtx, N
     ReverseMode, arrayify, primal, tangent, zero_fcodual
 using TensorAlgebra: BiTuple, ConjArray, ConjBroadcasted, ContractAlgorithm, PermutedDims,
     PermutedDimsArray, _compose_op, _unwrap_permconj, allocate_output, bipartition, biperm,
-    bipermutedimsconjadd!, bipermutedimsopadd!, bipermutedimsopadd_pullback!, check_input,
+    bipermutedimsconjadd!, bipermutedimsconjadd_pullback!, bipermutedimsopadd!, check_input,
     conjop, contract, contract!, contract_labels, contractpermalign, contractpermconjadd!,
-    contractpermconjscalealign, contractpermopadd!, contractpermopadd_pullback!,
+    contractpermconjadd_pullback!, contractpermconjscalealign, contractpermopadd!,
     contractpermopalign, contractpermopscalealign, decode_contraction_labels,
     default_algorithm, dot, encode_contraction_labels, labels_to_biperms, labels_to_perm,
     select_algorithm
@@ -88,12 +88,12 @@ for (f, Op) in ((:bipermutedimsopadd!, :ConjOp), (:bipermutedimsconjadd!, :Bool)
     }
 end
 
-# `_unwrap_permconj` folds lazy conjugates and permutations of an input into its `op` and
-# permutation. The rules unwrap the tangent alongside, which every wrapper keeps in the `parent`
-# field, so the pullbacks see the parent array.
+# `_unwrap_permconj` folds lazy conjugates and permutations of an input into its conjugation flag
+# and permutation. The rules unwrap the tangent alongside, which every wrapper keeps in the
+# `parent` field, so the pullbacks see the parent array.
 function unwrap_permconj(op, a::CoDual, perm_codomain, perm_domain)
     isconj, _, perm = _unwrap_permconj(op, primal(a), (perm_codomain..., perm_domain...))
-    return conjop(isconj),
+    return isconj,
         unwrap_codual(a),
         bipartition(perm, Val(length(perm_codomain)))...
 end
@@ -112,9 +112,9 @@ function Mooncake.rrule!!(
     algorithm, a_dest, perm_dest_codomain, perm_dest_domain,
         op1, a1, perm1_codomain, perm1_domain,
         op2, a2, perm2_codomain, perm2_domain, α, β = map(primal, args)
-    op1′, a1′, perm1_codomain′, perm1_domain′ =
+    isconj1, a1′, perm1_codomain′, perm1_domain′ =
         unwrap_permconj(op1, args[6], perm1_codomain, perm1_domain)
-    op2′, a2′, perm2_codomain′, perm2_domain′ =
+    isconj2, a2′, perm2_codomain′, perm2_domain′ =
         unwrap_permconj(op2, args[10], perm2_codomain, perm2_domain)
     _, Δa_dest = arrayify(args[2])
     _, Δa1 = arrayify(a1′)
@@ -127,10 +127,10 @@ function Mooncake.rrule!!(
     )
     function contractpermopadd!_pullback(::NoRData)
         copy!(a_dest, a_dest_copy)
-        _, _, _, Δα, Δβ = contractpermopadd_pullback!(
+        _, _, _, Δα, Δβ = contractpermconjadd_pullback!(
             Δa_dest, Δa1, Δa2, a_dest, perm_dest_codomain, perm_dest_domain,
-            op1′, primal(a1′), perm1_codomain′, perm1_domain′,
-            op2′, primal(a2′), perm2_codomain′, perm2_domain′, α, β
+            isconj1, primal(a1′), perm1_codomain′, perm1_domain′,
+            isconj2, primal(a2′), perm2_codomain′, perm2_domain′, α, β
         )
         return (
             ntuple(Returns(NoRData()), 13)...,
@@ -142,7 +142,7 @@ end
 
 function Mooncake.rrule!!(::CoDual{typeof(bipermutedimsopadd!)}, args::Vararg{CoDual, 7})
     dest, op, src, perm_codomain, perm_domain, α, β = map(primal, args)
-    op′, src′, perm_codomain′, perm_domain′ =
+    isconj, src′, perm_codomain′, perm_domain′ =
         unwrap_permconj(op, args[3], perm_codomain, perm_domain)
     _, Δdest = arrayify(args[1])
     _, Δsrc = arrayify(src′)
@@ -150,8 +150,8 @@ function Mooncake.rrule!!(::CoDual{typeof(bipermutedimsopadd!)}, args::Vararg{Co
     bipermutedimsopadd!(dest, op, src, perm_codomain, perm_domain, α, β)
     function bipermutedimsopadd!_pullback(::NoRData)
         copy!(dest, dest_copy)
-        _, _, Δα, Δβ = bipermutedimsopadd_pullback!(
-            Δdest, Δsrc, dest, op′, primal(src′), perm_codomain′, perm_domain′, α, β
+        _, _, Δα, Δβ = bipermutedimsconjadd_pullback!(
+            Δdest, Δsrc, dest, isconj, primal(src′), perm_codomain′, perm_domain′, α, β
         )
         return (
             ntuple(Returns(NoRData()), 6)...,
