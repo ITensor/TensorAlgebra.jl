@@ -230,11 +230,13 @@ function bipermutedimsopadd!(
     perm = (perm_codomain..., perm_domain...)
     check_input(bipermutedimsconjadd!, dest, isopconj(op), src, perm_codomain, perm_domain)
 
-    src′ = permuteddims(src, perm)
-    if SV.isstrided(dest) && SV.isstrided(src′)
-        _conjadd!(SV.StridedView(dest), isopconj(op), SV.StridedView(src′), α, β)
+    # Permute the `StridedView` rather than wrapping `src` in a `Base.PermutedDimsArray`, whose
+    # type depends on the runtime value of `perm`.
+    if SV.isstrided(dest) && SV.isstrided(src)
+        src′ = Base.permutedims(SV.StridedView(src), perm)
+        _conjadd!(SV.StridedView(dest), isopconj(op), src′, α, β)
     else
-        _conjadd!(dest, isopconj(op), src′, α, β)
+        _conjadd!(dest, isopconj(op), permuteddims(src, perm), α, β)
     end
     return dest
 end
