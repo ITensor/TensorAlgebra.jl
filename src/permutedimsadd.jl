@@ -260,6 +260,8 @@ end
 (f::ConjScale)(x) = f.α * (f.isconj ? conj(x) : x)
 
 function _conjadd!(dest::AbstractArray, isconj::Bool, src::AbstractArray, α, β)
+    # Skip reading `src` for `α = 0`, so `NaN` or `Inf` entries in it don't leak into `dest`.
+    iszero(α) && return iszero(β) ? zero!(dest) : scale!(dest, β)
     f = ConjScale(isconj, α)
     if iszero(β)
         dest .= f.(src)
