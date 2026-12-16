@@ -1,4 +1,4 @@
-using LinearAlgebra: mul!
+using LinearAlgebra: BlasFloat, mul!
 
 # Matricize both operands, multiply, and write the product into the destination.
 function contractpermopadd!(
@@ -120,8 +120,11 @@ function contractpermconjadd_layout!(
         α, β; kwargs...
     )
     # A conjugated complex `StridedView` is a different type, so that case takes the generic path.
-    if SV.isstrided(a_dest) && SV.isstrided(a1) && SV.isstrided(a2) &&
-            (!isconj1 || eltype(a1) <: Real) && (!isconj2 || eltype(a2) <: Real)
+    # Other element types also take it, since Strided's non-BLAS matrix product compiles slowly.
+    T = eltype(a_dest)
+    if T <: BlasFloat && eltype(a1) === T && eltype(a2) === T &&
+            SV.isstrided(a_dest) && SV.isstrided(a1) && SV.isstrided(a2) &&
+            (!isconj1 || T <: Real) && (!isconj2 || T <: Real)
         return contractpermadd_strided!(
             a_dest, perm_dest_codomain, perm_dest_domain,
             a1, perm1_codomain, perm1_domain,
@@ -166,7 +169,10 @@ function contractpermadd_strided!(
             (size(m1, 1), size(m2, 2))
         )
         mul!(SV.StridedView(m), m1, m2)
-        unmatricizeadd!(a_dest, m, perm_dest_codomain, perm_dest_domain, α, β; kwargs...)
+        # Behind a barrier so that the scatter is compiled only for contractions that need it.
+        Base.inferencebarrier(unmatricizeadd!)(
+            a_dest, m, perm_dest_codomain, perm_dest_domain, α, β; kwargs...
+        )
     end
     return a_dest
 end
@@ -174,19 +180,21 @@ end
 # Built from the sizes and strides rather than with `sreshape`, which costs a noticeable part of a
 # small contraction. A view merges each group of dimensions, so the group's stride is that of its
 # first dimension of size other than 1.
-@inline function matricize_strided(a, perm_codomain, perm_domain; kwargs...)
+function matricize_strided(a, perm_codomain, perm_domain; kwargs...)
     isoutputview(matricizeconj, false, a, perm_codomain, perm_domain) ||
         return SV.StridedView(
         matricizeconjcopy(false, a, perm_codomain, perm_domain; kwargs...)
     )
     a_strided = SV.StridedView(a)
-    perms = (perm_codomain, perm_domain)
-    sizes = map(perm -> prod(i -> size(a_strided, i), perm; init = 1), perms)
-    strides = map(perms) do perm
-        i = findfirst(i -> size(a_strided, i) ≠ 1, perm)
-        return isnothing(i) ? 1 : stride(a_strided, perm[i])
-    end
-    return SV.unsafe_stridedview(a_strided, sizes, strides)
+    sz = size(a_strided)
+    st = strides(a_strided)
+    sizes = (prod(map(i -> sz[i], perm_codomain)), prod(map(i -> sz[i], perm_domain)))
+    strides_m = (groupstride(sz, st, perm_codomain), groupstride(sz, st, perm_domain))
+    return SV.unsafe_stridedview(a_strided, sizes, strides_m)
+end
+groupstride(sz, st, ::Tuple{}) = 1
+function groupstride(sz, st, perm::Tuple)
+    return isone(sz[first(perm)]) ? groupstride(sz, st, Base.tail(perm)) : st[first(perm)]
 end
 
 # `a_dest = β * a_dest + α * unmatricize(m1 * m2)`. The product is scattered into `a_dest` with `α`
