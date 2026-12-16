@@ -1,7 +1,7 @@
 using Adapt: adapt
 using TensorAlgebra: TensorAlgebra, DefaultAllocator, DirectPermute, allocator_checkpoint!,
     allocator_reset!, checkpoint, contract, matricize, output_allocator, permutedims,
-    similar_map, temporary, unmatricizecopy
+    similar_map, temporary_allocator, unmatricizecopy
 using TensorKit: TensorKit, ℂ, ⊗
 using TensorOperations: TensorOperations as TO
 using Test: @test, @testset
@@ -39,9 +39,10 @@ end
     @testset "output and temporary allocators" begin
         allocator = CountingAllocator()
         @test output_allocator(allocator) === DefaultAllocator()
-        @test output_allocator(temporary(allocator)) === allocator
-        @test temporary(temporary(allocator)) === temporary(allocator)
-        @test temporary(DefaultAllocator()) === DefaultAllocator()
+        @test output_allocator(temporary_allocator(allocator)) === allocator
+        @test temporary_allocator(temporary_allocator(allocator)) ===
+            temporary_allocator(allocator)
+        @test temporary_allocator(DefaultAllocator()) === DefaultAllocator()
     end
 
     @testset "permute, matricize and unmatricize" begin
@@ -50,24 +51,24 @@ end
         a_perm = permutedims(a, (2, 1, 3); allocator)
         @test allocator.nallocs[] == 0
         @test a_perm ≈ Base.permutedims(a, (2, 1, 3))
-        a_perm = permutedims(a, (2, 1, 3); allocator = temporary(allocator))
+        a_perm = permutedims(a, (2, 1, 3); allocator = temporary_allocator(allocator))
         @test allocator.nallocs[] == 1
         @test a_perm ≈ Base.permutedims(a, (2, 1, 3))
 
         allocator = CountingAllocator()
         m = matricize(a, (1, 3), (2,); allocator)
         @test allocator.nallocs[] == 0
-        m = matricize(a, (1, 3), (2,); allocator = temporary(allocator))
+        m = matricize(a, (1, 3), (2,); allocator = temporary_allocator(allocator))
         @test allocator.nallocs[] == 1
         @test m ≈ reshape(Base.permutedims(a, (1, 3, 2)), (15, 4))
         # A view allocates nothing.
-        matricize(a, (1,), (2, 3); allocator = temporary(allocator))
+        matricize(a, (1,), (2, 3); allocator = temporary_allocator(allocator))
         @test allocator.nallocs[] == 1
 
         allocator = CountingAllocator()
         a_unmat = unmatricizecopy(
             m, (Base.OneTo(3), Base.OneTo(5)), (Base.OneTo(4),);
-            allocator = temporary(allocator)
+            allocator = temporary_allocator(allocator)
         )
         @test allocator.nallocs[] == 1
         @test a_unmat ≈ Base.permutedims(a, (1, 3, 2))
@@ -86,7 +87,13 @@ end
 
         # As a temporary itself, the output comes from the allocator too.
         allocator = CountingAllocator()
-        c, _ = contract(a, (:i, :j, :k), b, (:j, :l, :k); allocator = temporary(allocator))
+        c, _ = contract(
+            a,
+            (:i, :j, :k),
+            b,
+            (:j, :l, :k);
+            allocator = temporary_allocator(allocator)
+        )
         @test allocator.nallocs[] == nallocs + 1
         @test c ≈ c_ref
 
@@ -122,7 +129,8 @@ end
         buffer = TO.BufferAllocator()
         @test TensorAlgebra.to_tensoroperations_allocator(DefaultAllocator()) ===
             TO.DefaultAllocator()
-        @test TensorAlgebra.to_tensoroperations_allocator(temporary(buffer)) === buffer
+        @test TensorAlgebra.to_tensoroperations_allocator(temporary_allocator(buffer)) ===
+            buffer
         @test TensorAlgebra.to_tensoroperations_allocator(buffer) === buffer
         @test TensorAlgebra.to_tensoroperations_allocator(TO.ManualAllocator()) ===
             TO.ManualAllocator()

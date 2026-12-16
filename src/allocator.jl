@@ -13,8 +13,8 @@ The allocator for the result of an out-of-place operation called with `allocator
 itself only provides the operation's temporaries. [`TensorAlgebra.DefaultAllocator`](@ref)
 unless `allocator` overloads it, since a result outlives the call and must not use memory that
 [`TensorAlgebra.allocator_reset!`](@ref) reuses. Pass
-[`TensorAlgebra.temporary(allocator)`](@ref TensorAlgebra.temporary) to get the result from
-`allocator` too.
+[`TensorAlgebra.temporary_allocator(allocator)`](@ref TensorAlgebra.temporary_allocator) to
+get the result from `allocator` too.
 """
 output_allocator(allocator) = DefaultAllocator()
 
@@ -23,14 +23,14 @@ struct TemporaryAllocator{Allocator}
 end
 
 """
-    TensorAlgebra.temporary(allocator)
+    TensorAlgebra.temporary_allocator(allocator)
 
 An allocator for a call whose result is itself a temporary: the result comes from `allocator`,
 like the call's temporaries, so it is only valid until `allocator` is reset.
 """
-temporary(allocator) = TemporaryAllocator(allocator)
-temporary(allocator::TemporaryAllocator) = allocator
-temporary(allocator::DefaultAllocator) = allocator
+temporary_allocator(allocator) = TemporaryAllocator(allocator)
+temporary_allocator(allocator::TemporaryAllocator) = allocator
+temporary_allocator(allocator::DefaultAllocator) = allocator
 
 output_allocator(allocator::TemporaryAllocator) = allocator.allocator
 function allocator_checkpoint!(allocator::TemporaryAllocator)

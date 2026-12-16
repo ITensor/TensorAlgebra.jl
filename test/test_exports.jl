@@ -20,7 +20,7 @@ using Test: @test, @testset
                 :AbstractAlgorithm, :add!, :AddBroadcasted,
                 :addends, :allocate_output, :allocate_project, :allocator_checkpoint!,
                 :allocator_reset!, :checkpoint, :DefaultAllocator, :output_allocator,
-                :temporary, :arguments, :axes,
+                :temporary_allocator, :arguments, :axes,
                 :bipartition, :bipermutedims,
                 :bipermutedims!, :bipermutedimsadd!, :bipermutedimsop, :bipermutedimsop!,
                 :bipermutedimsopadd,

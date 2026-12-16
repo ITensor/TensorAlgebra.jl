@@ -47,7 +47,7 @@ function contractpermconjadd_matricize!(
     # temporaries, released once the product is written into `a_dest`.
     kwargs = (;
         (permute_alg === DefaultAlgorithm() ? (;) : (; alg = permute_alg))...,
-        allocator_kwargs(temporary(allocator))...,
+        allocator_kwargs(temporary_allocator(allocator))...,
     )
     checkpoint(allocator) do
         if swap
