@@ -72,19 +72,17 @@ Mooncake.tangent_type(::Type{<:ContractAlgorithm}) = Mooncake.NoTangent
 @zero_derivative DefaultCtx Tuple{typeof(default_algorithm), Any, Any}
 @zero_derivative DefaultCtx Tuple{typeof(select_algorithm), Any, Any, Any}
 
-const ConjOp = Union{typeof(identity), typeof(conj)}
-
 # The `Bool` forms get rules too, since an array type can implement and be reached through either
 # form.
-for (f, Op) in ((:contractpermopadd!, :ConjOp), (:contractpermconjadd!, :Bool))
+for f in (:contractpermopadd!, :contractpermconjadd!)
     @eval @is_primitive DefaultCtx ReverseMode Tuple{
         typeof($f), ContractAlgorithm, Any, Any, Any,
-        $Op, Any, Any, Any, $Op, Any, Any, Any, Number, Number,
+        Any, Any, Any, Any, Any, Any, Any, Any, Number, Number,
     }
 end
-for (f, Op) in ((:bipermutedimsopadd!, :ConjOp), (:bipermutedimsconjadd!, :Bool))
+for f in (:bipermutedimsopadd!, :bipermutedimsconjadd!)
     @eval @is_primitive DefaultCtx ReverseMode Tuple{
-        typeof($f), Any, $Op, Any, Any, Any, Number, Number,
+        typeof($f), Any, Any, Any, Any, Any, Number, Number,
     }
 end
 
