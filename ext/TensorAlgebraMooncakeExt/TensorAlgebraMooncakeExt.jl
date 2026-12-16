@@ -1,10 +1,10 @@
 module TensorAlgebraMooncakeExt
 
-using Mooncake:
-    Mooncake, @zero_derivative, CoDual, DefaultCtx, NoRData, ReverseMode, arrayify, primal
+using Mooncake: Mooncake, @zero_derivative, CoDual, DefaultCtx, NoRData, ReverseMode,
+    arrayify, primal, zero_fcodual
 using TensorAlgebra: BiTuple, ConjArray, ContractAlgorithm, LinearBroadcasted, PermutedDims,
-    PermutedDimsArray, allocate_output, biperm, bipermutedimsopadd!,
-    bipermutedimsopadd_pullback!, check_input, contract, contract!, contract_labels,
+    PermutedDimsArray, allocate_output, biperm, bipermutedimsconjadd!, bipermutedimsopadd!,
+    bipermutedimsopadd_pullback!, check_input, conjop, contract, contract!, contract_labels,
     contractpermalign, contractpermconjadd!, contractpermconjscalealign, contractpermopadd!,
     contractpermopadd_pullback!, contractpermopalign, contractpermopscalealign,
     decode_contraction_labels, default_algorithm, dot, encode_contraction_labels,
@@ -81,28 +81,29 @@ const LazyArray = Union{
     LinearBroadcasted,
 }
 
-# `@is_primitive` can't express the `LazyArray` exclusion, so the method it would define is
-# written out.
-function Mooncake._is_primitive(
-        ::Type{DefaultCtx}, ::Type{<:ReverseMode},
-        sig::Type{
-            <:Tuple{
-                typeof(contractpermopadd!), ContractAlgorithm, Any, Any, Any,
-                ConjOp, Any, Any, Any, ConjOp, Any, Any, Any, Number, Number,
-            },
-        }
-    )
-    return !(fieldtype(sig, 7) <: LazyArray || fieldtype(sig, 11) <: LazyArray)
+# `@is_primitive` can't express the `LazyArray` exclusion, so the methods it would define are
+# written out. The `Bool` forms get rules too, since an array type can implement and be reached
+# through either form.
+for (f, Op) in ((:contractpermopadd!, :ConjOp), (:contractpermconjadd!, :Bool))
+    @eval function Mooncake._is_primitive(
+            ::Type{DefaultCtx}, ::Type{<:ReverseMode},
+            sig::Type{
+                <:Tuple{
+                    typeof($f), ContractAlgorithm, Any, Any, Any,
+                    $Op, Any, Any, Any, $Op, Any, Any, Any, Number, Number,
+                },
+            }
+        )
+        return !(fieldtype(sig, 7) <: LazyArray || fieldtype(sig, 11) <: LazyArray)
+    end
 end
-function Mooncake._is_primitive(
-        ::Type{DefaultCtx}, ::Type{<:ReverseMode},
-        sig::Type{
-            <:Tuple{
-                typeof(bipermutedimsopadd!), Any, ConjOp, Any, Any, Any, Number, Number,
-            },
-        }
-    )
-    return !(fieldtype(sig, 4) <: LazyArray)
+for (f, Op) in ((:bipermutedimsopadd!, :ConjOp), (:bipermutedimsconjadd!, :Bool))
+    @eval function Mooncake._is_primitive(
+            ::Type{DefaultCtx}, ::Type{<:ReverseMode},
+            sig::Type{<:Tuple{typeof($f), Any, $Op, Any, Any, Any, Number, Number}}
+        )
+        return !(fieldtype(sig, 4) <: LazyArray)
+    end
 end
 
 # `arrayify` gives the cotangent of an array in the array's own type. A package whose array type
@@ -123,7 +124,7 @@ function Mooncake.rrule!!(
         op2, a2, perm2_codomain, perm2_domain, α, β
     )
     function contractpermopadd!_pullback(::NoRData)
-        copyto!(a_dest, a_dest_copy)
+        copy!(a_dest, a_dest_copy)
         _, _, _, Δα, Δβ = contractpermopadd_pullback!(
             Δa_dest, Δa1, Δa2, a_dest, perm_dest_codomain, perm_dest_domain,
             op1, a1, perm1_codomain, perm1_domain,
@@ -144,7 +145,7 @@ function Mooncake.rrule!!(::CoDual{typeof(bipermutedimsopadd!)}, args::Vararg{Co
     dest_copy = copy(dest)
     bipermutedimsopadd!(dest, op, src, perm_codomain, perm_domain, α, β)
     function bipermutedimsopadd!_pullback(::NoRData)
-        copyto!(dest, dest_copy)
+        copy!(dest, dest_copy)
         _, _, Δα, Δβ = bipermutedimsopadd_pullback!(
             Δdest, Δsrc, dest, op, src, perm_codomain, perm_domain, α, β
         )
@@ -154,6 +155,22 @@ function Mooncake.rrule!!(::CoDual{typeof(bipermutedimsopadd!)}, args::Vararg{Co
         )
     end
     return args[1], bipermutedimsopadd!_pullback
+end
+
+# The `Bool` forms forward to the rules of the `op` forms, whose arguments line up one to one.
+function Mooncake.rrule!!(::CoDual{typeof(contractpermconjadd!)}, args::Vararg{CoDual, 14})
+    isconj1, isconj2 = primal(args[5]), primal(args[9])
+    return Mooncake.rrule!!(
+        zero_fcodual(contractpermopadd!), args[1:4]...,
+        zero_fcodual(conjop(isconj1)), args[6:8]...,
+        zero_fcodual(conjop(isconj2)), args[10:14]...
+    )
+end
+function Mooncake.rrule!!(::CoDual{typeof(bipermutedimsconjadd!)}, args::Vararg{CoDual, 7})
+    return Mooncake.rrule!!(
+        zero_fcodual(bipermutedimsopadd!), args[1],
+        zero_fcodual(conjop(primal(args[2]))), args[3:7]...
+    )
 end
 
 end

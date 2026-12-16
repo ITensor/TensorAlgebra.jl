@@ -17,32 +17,19 @@ function contractpermopadd_pullback!(
         op2, a2, perm2_codomain, perm2_domain,
         α::Number, β::Number
     )
-    isconj1 = isopconj(op1)
-    isconj2 = isopconj(op2)
-    # The axes of `Δa_dest` ordered as the uncontracted axes of `a1` followed by those of `a2`.
-    Δperm_codomain, Δperm_domain = bipartition(
-        TupleTools.invperm((perm_dest_codomain..., perm_dest_domain...)),
-        Val(length(perm1_codomain))
+    contractpermopadd_pullback_a1!(
+        Δa1, Δa_dest,
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain,
+        α
     )
-    invperm1_codomain, invperm1_domain = bipartition(
-        TupleTools.invperm((perm1_codomain..., perm1_domain...)),
-        Val(length(perm1_codomain))
-    )
-    contractpermopadd_cotangent!(
-        Δa1, invperm1_codomain, invperm1_domain,
-        conjop(isconj1), Δa_dest, Δperm_codomain, Δperm_domain,
-        conjop(isconj1 == isconj2), a2, perm2_domain, perm2_codomain,
-        isconj1 ? α : conj(α)
-    )
-    invperm2_codomain, invperm2_domain = bipartition(
-        TupleTools.invperm((perm2_codomain..., perm2_domain...)),
-        Val(length(perm2_codomain))
-    )
-    contractpermopadd_cotangent!(
-        Δa2, invperm2_codomain, invperm2_domain,
-        conjop(isconj1 == isconj2), a1, perm1_domain, perm1_codomain,
-        conjop(isconj2), Δa_dest, Δperm_codomain, Δperm_domain,
-        isconj2 ? α : conj(α)
+    contractpermopadd_pullback_a2!(
+        Δa2, Δa_dest,
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain,
+        α
     )
     Δα = if α isa Union{Integer, Complex{<:Integer}}
         nothing
@@ -61,6 +48,57 @@ function contractpermopadd_pullback!(
     end
     scale!(Δa_dest, conj(β))
     return Δa_dest, Δa1, Δa2, Δα, Δβ
+end
+
+# Accumulate the cotangent of `a1` (respectively `a2`) into `Δa1` (`Δa2`). These are the steps
+# a package overloads to change how one operand's cotangent is formed, for example to twist the
+# other operand of a fermionic contraction.
+function contractpermopadd_pullback_a1!(
+        Δa1, Δa_dest,
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain,
+        α::Number
+    )
+    isconj1 = isopconj(op1)
+    # The axes of `Δa_dest` ordered as the uncontracted axes of `a1` followed by those of `a2`.
+    Δperm_codomain, Δperm_domain = bipartition(
+        TupleTools.invperm((perm_dest_codomain..., perm_dest_domain...)),
+        Val(length(perm1_codomain))
+    )
+    invperm1_codomain, invperm1_domain = bipartition(
+        TupleTools.invperm((perm1_codomain..., perm1_domain...)),
+        Val(length(perm1_codomain))
+    )
+    return contractpermopadd_cotangent!(
+        Δa1, invperm1_codomain, invperm1_domain,
+        conjop(isconj1), Δa_dest, Δperm_codomain, Δperm_domain,
+        conjop(isconj1 == isopconj(op2)), a2, perm2_domain, perm2_codomain,
+        isconj1 ? α : conj(α)
+    )
+end
+function contractpermopadd_pullback_a2!(
+        Δa2, Δa_dest,
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain,
+        α::Number
+    )
+    isconj2 = isopconj(op2)
+    Δperm_codomain, Δperm_domain = bipartition(
+        TupleTools.invperm((perm_dest_codomain..., perm_dest_domain...)),
+        Val(length(perm1_codomain))
+    )
+    invperm2_codomain, invperm2_domain = bipartition(
+        TupleTools.invperm((perm2_codomain..., perm2_domain...)),
+        Val(length(perm2_codomain))
+    )
+    return contractpermopadd_cotangent!(
+        Δa2, invperm2_codomain, invperm2_domain,
+        conjop(isopconj(op1) == isconj2), a1, perm1_domain, perm1_codomain,
+        conjop(isconj2), Δa_dest, Δperm_codomain, Δperm_domain,
+        isconj2 ? α : conj(α)
+    )
 end
 
 # `Δa += α * op1.(a1) * op2.(a2)`. When `Δa` is not the type of array the contraction produces,

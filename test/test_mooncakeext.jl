@@ -2,11 +2,11 @@ using LinearAlgebra: Diagonal, diag
 using Mooncake: Mooncake
 using Random: Random
 using TensorAlgebra: TensorAlgebra, BiTuple, ContractAlgorithm, DefaultContractAlgorithm,
-    MatricizeContract, allocate_output, biperm, bipermutedims, bipermutedimsopadd!,
-    check_input, conjed, contract, contract!, contract_labels, contractadd!, contractalign,
-    contractpermadd!, contractpermalign, contractpermopadd!, contractpermopalign,
-    default_algorithm, eigh_full, labels_to_biperms, left_polar, qr_compact,
-    select_algorithm, svd_compact
+    MatricizeContract, allocate_output, biperm, bipermutedims, bipermutedimsconjadd!,
+    bipermutedimsopadd!, check_input, conjed, contract, contract!, contract_labels,
+    contractadd!, contractalign, contractpermadd!, contractpermalign, contractpermconjadd!,
+    contractpermopadd!, contractpermopalign, default_algorithm, eigh_full,
+    labels_to_biperms, left_polar, qr_compact, select_algorithm, svd_compact
 using Test: @test, @testset
 
 @testset "MooncakeExt" begin
@@ -152,6 +152,19 @@ end
             mode, is_primitive = true
         )
     end
+    @testset "contractpermconjadd! (isconj1=$isconj1, isconj2=$isconj2)" for isconj1 in
+            (false, true),
+            isconj2 in (false, true)
+
+        a1 = randn(rng, elt, 2, 3, 4)
+        a2 = randn(rng, elt, 4, 5, 3, 2)
+        a_dest = randn(rng, elt, 2, 5, 2)
+        Mooncake.TestUtils.test_rule(
+            rng, contractpermconjadd!, MatricizeContract(), a_dest, (2, 3), (1,),
+            isconj1, a1, (1,), (3, 2), isconj2, a2, (1, 3), (4, 2), α, β;
+            mode, is_primitive = true
+        )
+    end
     @testset "contractpermopadd! (real and complex)" begin
         a1 = randn(rng, real(elt), 2, 3, 4)
         a2 = randn(rng, complex(elt), 4, 5, 3)
@@ -172,6 +185,14 @@ end
         dest = randn(rng, elt, 4, 2, 5, 3)
         Mooncake.TestUtils.test_rule(
             rng, bipermutedimsopadd!, dest, op, src, (3, 1), (4, 2), α, β;
+            mode, is_primitive = true
+        )
+    end
+    @testset "bipermutedimsconjadd! (isconj=$isconj)" for isconj in (false, true)
+        src = randn(rng, elt, 2, 3, 4, 5)
+        dest = randn(rng, elt, 4, 2, 5, 3)
+        Mooncake.TestUtils.test_rule(
+            rng, bipermutedimsconjadd!, dest, isconj, src, (3, 1), (4, 2), α, β;
             mode, is_primitive = true
         )
     end
