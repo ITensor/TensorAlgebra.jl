@@ -126,7 +126,7 @@ function Mooncake.rrule!!(
     function contractpermopadd!_pullback(::NoRData)
         copy!(a_dest, a_dest_copy)
         _, _, _, Δα, Δβ = contractpermconjadd_pullback!(
-            Δa_dest, Δa1, Δa2, a_dest, perm_dest_codomain, perm_dest_domain,
+            algorithm, Δa_dest, Δa1, Δa2, a_dest, perm_dest_codomain, perm_dest_domain,
             isconj1, primal(a1′), perm1_codomain′, perm1_domain′,
             isconj2, primal(a2′), perm2_codomain′, perm2_domain′, α, β
         )

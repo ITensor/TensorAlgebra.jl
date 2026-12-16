@@ -293,6 +293,7 @@ function cotangent_twisted(isconj::Bool, a::AbstractTensorMap, perm_contracted, 
 end
 
 function TensorAlgebra.contractpermconjadd_pullback!(
+        algorithm::TensorAlgebra.ContractAlgorithm,
         Δa_dest, Δa1, Δa2, a_dest::AbstractTensorMap, perm_dest_codomain, perm_dest_domain,
         isconj1::Bool, a1::AbstractTensorMap, perm1_codomain, perm1_domain,
         isconj2::Bool, a2::AbstractTensorMap, perm2_codomain, perm2_domain,
@@ -309,7 +310,8 @@ function TensorAlgebra.contractpermconjadd_pullback!(
     a1′ = cotangent_twisted(isconj1, a1, perm1_domain, perm1_codomain)
     a2′ = cotangent_twisted(isconj2, a2, perm2_codomain, perm2_domain)
     _, _, _, _, Δβ = @invoke TensorAlgebra.contractpermconjadd_pullback!(
-        Δa_dest, Δa1, Δa2, a_dest::Any, perm_dest_codomain, perm_dest_domain,
+        algorithm::TensorAlgebra.ContractAlgorithm, Δa_dest, Δa1, Δa2, a_dest::Any,
+        perm_dest_codomain, perm_dest_domain,
         isconj1::Bool, a1′::Any, perm1_codomain, perm1_domain,
         isconj2::Bool, a2′::Any, perm2_codomain, perm2_domain, α::Number, β::Number
     )

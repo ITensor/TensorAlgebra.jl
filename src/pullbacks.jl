@@ -16,19 +16,25 @@ end
                                   a_dest, perm_dest_codomain, perm_dest_domain,
                                   isconj1::Bool, a1, perm1_codomain, perm1_domain,
                                   isconj2::Bool, a2, perm2_codomain, perm2_domain,
+                                  α, β; alg = nothing) -> Δa_dest, Δa1, Δa2, Δα, Δβ
+    contractpermconjadd_pullback!(algorithm::ContractAlgorithm, Δa_dest, Δa1, Δa2,
+                                  a_dest, perm_dest_codomain, perm_dest_domain,
+                                  isconj1::Bool, a1, perm1_codomain, perm1_domain,
+                                  isconj2::Bool, a2, perm2_codomain, perm2_domain,
                                   α, β) -> Δa_dest, Δa1, Δa2, Δα, Δβ
 
 Reverse-mode pullback of [`contractpermconjadd!`](@ref) called with the same arguments,
 independent of any automatic differentiation package. `a_dest` is the value of the destination
-before the call overwrote it.
+before the call overwrote it. The contractions forming the cotangents of `a1` and `a2` use the
+algorithm of the forward call.
 
 On entry `Δa_dest` holds the cotangent of the output, and it is overwritten with the cotangent of
 the original `a_dest`. The cotangents of `a1` and `a2` are accumulated into `Δa1` and `Δa2`. `Δα`
 and `Δβ` are the cotangents of `α` and `β`, or `nothing` for an integer or `Bool` coefficient,
 which is not differentiable.
 
-Packages overload it for array types whose cotangents need more than the generic contractions,
-for example to apply fermionic signs.
+Packages overload the second form for array types whose cotangents need more than the generic
+contractions, for example to apply fermionic signs.
 
 See also [`bipermutedimsconjadd_pullback!`](@ref).
 """
@@ -37,17 +43,34 @@ function contractpermconjadd_pullback!(
         a_dest, perm_dest_codomain, perm_dest_domain,
         isconj1::Bool, a1, perm1_codomain, perm1_domain,
         isconj2::Bool, a2, perm2_codomain, perm2_domain,
+        α::Number, β::Number;
+        alg = nothing
+    )
+    algorithm = select_algorithm(contract!, alg, (a_dest, a1, a2))
+    return contractpermconjadd_pullback!(
+        algorithm, Δa_dest, Δa1, Δa2,
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        isconj1, a1, perm1_codomain, perm1_domain,
+        isconj2, a2, perm2_codomain, perm2_domain,
+        α, β
+    )
+end
+function contractpermconjadd_pullback!(
+        algorithm::ContractAlgorithm, Δa_dest, Δa1, Δa2,
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        isconj1::Bool, a1, perm1_codomain, perm1_domain,
+        isconj2::Bool, a2, perm2_codomain, perm2_domain,
         α::Number, β::Number
     )
     contractpermconjadd_pullback_a1!(
-        Δa1, Δa_dest,
+        algorithm, Δa1, Δa_dest,
         a_dest, perm_dest_codomain, perm_dest_domain,
         isconj1, a1, perm1_codomain, perm1_domain,
         isconj2, a2, perm2_codomain, perm2_domain,
         α
     )
     contractpermconjadd_pullback_a2!(
-        Δa2, Δa_dest,
+        algorithm, Δa2, Δa_dest,
         a_dest, perm_dest_codomain, perm_dest_domain,
         isconj1, a1, perm1_codomain, perm1_domain,
         isconj2, a2, perm2_codomain, perm2_domain,
@@ -67,7 +90,7 @@ end
 
 # Accumulate the cotangent of `a1` (respectively `a2`) into `Δa1` (`Δa2`).
 function contractpermconjadd_pullback_a1!(
-        Δa1, Δa_dest,
+        algorithm::ContractAlgorithm, Δa1, Δa_dest,
         a_dest, perm_dest_codomain, perm_dest_domain,
         isconj1::Bool, a1, perm1_codomain, perm1_domain,
         isconj2::Bool, a2, perm2_codomain, perm2_domain,
@@ -83,14 +106,14 @@ function contractpermconjadd_pullback_a1!(
         Val(length(perm1_codomain))
     )
     return contractpermconjadd_cotangent!(
-        Δa1, invperm1_codomain, invperm1_domain,
+        algorithm, Δa1, invperm1_codomain, invperm1_domain,
         isconj1, Δa_dest, Δperm_codomain, Δperm_domain,
         isconj1 == isconj2, a2, perm2_domain, perm2_codomain,
         isconj1 ? α : conj(α)
     )
 end
 function contractpermconjadd_pullback_a2!(
-        Δa2, Δa_dest,
+        algorithm::ContractAlgorithm, Δa2, Δa_dest,
         a_dest, perm_dest_codomain, perm_dest_domain,
         isconj1::Bool, a1, perm1_codomain, perm1_domain,
         isconj2::Bool, a2, perm2_codomain, perm2_domain,
@@ -105,7 +128,7 @@ function contractpermconjadd_pullback_a2!(
         Val(length(perm2_codomain))
     )
     return contractpermconjadd_cotangent!(
-        Δa2, invperm2_codomain, invperm2_domain,
+        algorithm, Δa2, invperm2_codomain, invperm2_domain,
         isconj1 == isconj2, a1, perm1_domain, perm1_codomain,
         isconj2, Δa_dest, Δperm_codomain, Δperm_domain,
         isconj2 ? α : conj(α)
@@ -119,7 +142,7 @@ isrestrictedcotangent(Δa) = false
 
 # `Δa += α * conj?(a1) * conj?(a2)`. A real `Δa` of a complex contraction takes the real part.
 function contractpermconjadd_cotangent!(
-        Δa, perm_codomain, perm_domain,
+        algorithm::ContractAlgorithm, Δa, perm_codomain, perm_domain,
         isconj1::Bool, a1, perm1_codomain, perm1_domain,
         isconj2::Bool, a2, perm2_codomain, perm2_domain,
         α::Number
@@ -127,7 +150,7 @@ function contractpermconjadd_cotangent!(
     T = promote_type(typeof(α), eltype(a1), eltype(a2))
     if !(eltype(Δa) <: Real && T <: Complex || isrestrictedcotangent(Δa))
         return contractpermconjadd!(
-            Δa, perm_codomain, perm_domain,
+            algorithm, Δa, perm_codomain, perm_domain,
             isconj1, a1, perm1_codomain, perm1_domain,
             isconj2, a2, perm2_codomain, perm2_domain,
             α, true
@@ -140,11 +163,11 @@ function contractpermconjadd_cotangent!(
         conjop(isconj2), a2, perm2_codomain, perm2_domain,
         α
     )
-    contractpermconjscale!(
-        Δa_full, perm_codomain, perm_domain,
+    contractpermconjadd!(
+        algorithm, Δa_full, perm_codomain, perm_domain,
         isconj1, a1, perm1_codomain, perm1_domain,
         isconj2, a2, perm2_codomain, perm2_domain,
-        α
+        α, false
     )
     Δa_full′ = eltype(Δa) <: Real ? real(Δa_full) : Δa_full
     add!(Δa, projectto!(similar(Δa), Δa_full′))
