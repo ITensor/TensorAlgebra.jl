@@ -1,12 +1,14 @@
 using LinearAlgebra: Diagonal, diag
 using Mooncake: Mooncake
 using Random: Random
+using StableRNGs: StableRNG
 using TensorAlgebra: TensorAlgebra, BiTuple, ContractAlgorithm, DefaultContractAlgorithm,
     MatricizeContract, allocate_output, biperm, bipermutedims, bipermutedimsconjadd!,
     bipermutedimsopadd!, check_input, conjed, contract, contract!, contract_labels,
     contractadd!, contractalign, contractpermadd!, contractpermalign, contractpermconjadd!,
     contractpermopadd!, contractpermopalign, default_algorithm, eigh_full,
     labels_to_biperms, left_polar, qr_compact, select_algorithm, svd_compact
+using TensorKit: FermionParity, U1Space, Vect, ←, ⊗
 using Test: @test, @testset
 
 @testset "MooncakeExt" begin
@@ -350,5 +352,31 @@ end
             return sum(diag(d) .^ 3) + real(sum(w .* vdvᴴ))
         end
         Mooncake.TestUtils.test_rule(rng, eigh_loss, b, w; mode, is_primitive = false)
+    end
+end
+
+# A fermionic contraction needs twists in its pullback, so the `TensorMap`s mix dual and non-dual
+# legs among both the contracted and the open indices. The bosonic `U1Irrep` case is a control.
+@testset "Mooncake rules on a TensorMap (V=$V, eltype=$elt)" for V in (
+            Vect[FermionParity](0 => 1, 1 => 1), U1Space(0 => 1, 1 => 1, -1 => 1),
+        ),
+        elt in (Float64, ComplexF64)
+
+    mode = Mooncake.ReverseMode
+    rng = StableRNG(123)
+    a1 = randn(rng, elt, V ⊗ V' ← V ⊗ V')
+    @testset "contract (conj2=$conj2)" for conj2 in (false, true)
+        # Conjugation dualizes the spaces, so the conjugated factor is built on the dual ones.
+        V2 = conj2 ? V' : V
+        a2 = randn(rng, elt, V2 ⊗ V2 ← V2 ⊗ V2)
+        f(a1, a2) = contractalign(
+            (:i, :l), a1, (:i, :j, :k, :m), conj2 ? conjed(a2) : a2, (:j, :k, :l, :m)
+        )
+        Mooncake.TestUtils.test_rule(rng, f, a1, a2; mode, is_primitive = false)
+    end
+    @testset "bipermutedims" begin
+        Mooncake.TestUtils.test_rule(
+            rng, bipermutedims, a1, (3, 1), (4, 2); mode, is_primitive = false
+        )
     end
 end

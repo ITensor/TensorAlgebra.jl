@@ -5,7 +5,7 @@ using Random: AbstractRNG
 using TensorAlgebra: TensorAlgebra
 using TensorKit: TensorKit, AbstractTensorMap, DiagonalTensorMap, ElementarySpace,
     ProductSpace, TensorMap, TensorMapWithStorage, blocks, codomain, dim, domain, dual,
-    fuse, numind, numout, permute, project_symmetric!, sectors, space, spacetype, ←
+    fuse, numind, numout, permute, project_symmetric!, sectors, space, spacetype, twist, ←
 using TensorOperations: TensorOperations as TO
 using VectorInterface: VectorInterface
 
@@ -277,6 +277,43 @@ function TensorAlgebra.default_algorithm(
         ::Type{<:Tuple{AbstractTensorMap, AbstractTensorMap, AbstractTensorMap}}
     )
     return TensorAlgebra.ContractAlgorithm(TO.DefaultBackend())
+end
+
+# ================================  contraction pullback  ===================================
+# With fermionic sectors the cotangent of one factor of a contraction is the contraction of the
+# output cotangent with the other factor twisted on its contracted non-dual legs and its open dual
+# legs (after conjugation), as in TensorKit's `blas_contract_pullback_ΔA!`. `twist` returns the
+# tensor itself for a bosonic sector type.
+function cotangent_twisted(isconj::Bool, a::AbstractTensorMap, perm_contracted, perm_open)
+    dims = (
+        filter(i -> !(TensorKit.isdual(space(a, i)) ⊻ isconj), perm_contracted)...,
+        filter(i -> TensorKit.isdual(space(a, i)) ⊻ isconj, perm_open)...,
+    )
+    return twist(a, dims)
+end
+
+function TensorAlgebra.contractpermconjadd_pullback!(
+        Δa_dest, Δa1, Δa2, a_dest::AbstractTensorMap, perm_dest_codomain, perm_dest_domain,
+        isconj1::Bool, a1::AbstractTensorMap, perm1_codomain, perm1_domain,
+        isconj2::Bool, a2::AbstractTensorMap, perm2_codomain, perm2_domain,
+        α::Number, β::Number
+    )
+    # Taken from the untwisted factors, before the generic pullback overwrites `Δa_dest`.
+    Δα = TensorAlgebra.scalar_cotangent(α, Δa_dest) do
+        return TensorAlgebra.contractpermconjalign(
+            perm_dest_codomain, perm_dest_domain,
+            isconj1, a1, perm1_codomain, perm1_domain,
+            isconj2, a2, perm2_codomain, perm2_domain
+        )
+    end
+    a1′ = cotangent_twisted(isconj1, a1, perm1_domain, perm1_codomain)
+    a2′ = cotangent_twisted(isconj2, a2, perm2_codomain, perm2_domain)
+    _, _, _, _, Δβ = @invoke TensorAlgebra.contractpermconjadd_pullback!(
+        Δa_dest, Δa1, Δa2, a_dest::Any, perm_dest_codomain, perm_dest_domain,
+        isconj1::Bool, a1′::Any, perm1_codomain, perm1_domain,
+        isconj2::Bool, a2′::Any, perm2_codomain, perm2_domain, α::Number, β::Number
+    )
+    return Δa_dest, Δa1, Δa2, Δα, Δβ
 end
 
 # ==================================  linear-combination broadcast  =========================
