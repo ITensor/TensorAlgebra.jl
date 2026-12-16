@@ -289,7 +289,7 @@ end
 
 @testset "matricized contraction of strided arrays without copies does not allocate" begin
     # Allocation counts are only meaningful for CPU arrays, so this doesn't loop over
-    # `arraytypes`.
+    # `arraytypes`. Julia 1.10 heap-allocates the `StridedView`s of an `Array`.
     f!(dest, a, b, pc, pd) = contractpermopadd!(
         MatricizeContract(), dest, pc, pd,
         identity, a, (1, 2), (3,), identity, b, (1,), (2, 3), 2.0, 3.0
@@ -300,6 +300,6 @@ end
     dest_transposed = randn(5, 6, 2, 3)
     for (d, pc, pd) in ((dest, (1, 2), (3, 4)), (dest_transposed, (3, 4), (1, 2)))
         f!(d, a, b, pc, pd)
-        @test (@allocated f!(d, a, b, pc, pd)) == 0
+        @test (@allocated f!(d, a, b, pc, pd)) == 0 broken = VERSION < v"1.11"
     end
 end
