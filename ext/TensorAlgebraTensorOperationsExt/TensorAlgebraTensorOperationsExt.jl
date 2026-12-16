@@ -8,9 +8,6 @@ using TensorOperations: TensorOperations as TO
 function backend(algorithm::TensorOperationsContract)
     return @something algorithm.backend TO.DefaultBackend()
 end
-function allocator(algorithm::TensorOperationsContract)
-    return @something algorithm.allocator TO.DefaultAllocator()
-end
 
 function TA.ContractAlgorithm(backend::TO.AbstractBackend)
     return TensorOperationsContract(; backend)
@@ -18,6 +15,36 @@ end
 function TA.ContractAlgorithm(backend::TO.AbstractBackend, allocator)
     return TensorOperationsContract(; backend, allocator)
 end
+
+# Allocators
+# ----------
+
+# TensorOperations' buffer allocator provides the storage of dense temporaries. Its buffer holds
+# raw bytes, so only `Array`s of bits types are served from it.
+function TA.similar_map(
+        allocator::TO.BufferAllocator, prototype::Array, ::Type{T},
+        axes_codomain::Tuple{Vararg{Base.OneTo}}, axes_domain::Tuple{Vararg{Base.OneTo}}
+    ) where {T}
+    isbitstype(T) || return TA.similar_map(prototype, T, axes_codomain, axes_domain)
+    dims = (map(length, axes_codomain)..., map(length, axes_domain)...)
+    return TO.tensoralloc(Array{T, length(dims)}, dims, Val(true), allocator)
+end
+function TA.allocator_checkpoint!(allocator::TO.BufferAllocator)
+    return TO.allocator_checkpoint!(allocator)
+end
+function TA.allocator_reset!(allocator::TO.BufferAllocator, checkpoint)
+    return TO.allocator_reset!(allocator, checkpoint)
+end
+
+# TensorOperations marks its own temporaries, so a `TemporaryAllocator` converts to the allocator
+# it wraps. Other allocators, such as TensorOperations' own and Bumper buffers (served by
+# TensorOperations' Bumper extension), are passed as they are, and TensorOperations allocates
+# normally for those it doesn't know.
+TA.to_tensoroperations_allocator(::TA.DefaultAllocator) = TO.DefaultAllocator()
+function TA.to_tensoroperations_allocator(allocator::TA.TemporaryAllocator)
+    return TA.to_tensoroperations_allocator(allocator.allocator)
+end
+TA.to_tensoroperations_allocator(allocator) = allocator
 
 # Using TensorOperations backends as TensorAlgebra backends
 # ---------------------------------------------------------
@@ -43,10 +70,11 @@ function TA.contractpermopadd!(
         a_dest, perm_dest_codomain, perm_dest_domain,
         op1, a1, perm1_codomain, perm1_domain,
         op2, a2, perm2_codomain, perm2_domain,
-        α::Number, β::Number
+        α::Number, β::Number; allocator = TA.DefaultAllocator()
     )
     return tensorcontract!(
-        backend(algorithm), allocator(algorithm),
+        backend(algorithm),
+        @something(algorithm.allocator, TA.to_tensoroperations_allocator(allocator)),
         a_dest, perm_dest_codomain, perm_dest_domain,
         TA.isopconj(op1), a1, perm1_codomain, perm1_domain,
         TA.isopconj(op2), a2, perm2_codomain, perm2_domain,
@@ -56,10 +84,12 @@ end
 
 function TA.bipermutedimsconjadd_direct!(
         backend::TO.AbstractBackend,
-        dest, isconj::Bool, src, perm_codomain, perm_domain, α::Number, β::Number
+        dest, isconj::Bool, src, perm_codomain, perm_domain, α::Number, β::Number;
+        allocator = TA.DefaultAllocator()
     )
     return TO.tensoradd!(
-        dest, src, Tuple.((perm_codomain, perm_domain)), isconj, α, β, backend
+        dest, src, Tuple.((perm_codomain, perm_domain)), isconj, α, β, backend,
+        TA.to_tensoroperations_allocator(allocator)
     )
 end
 
@@ -71,7 +101,7 @@ for Backend in (:DefaultBackend, :StridedBLAS, :BaseCopy, :BaseView)
             a_dest, perm_dest_codomain, perm_dest_domain,
             isconj1::Bool, a1, perm1_codomain, perm1_domain,
             isconj2::Bool, a2, perm2_codomain, perm2_domain,
-            α::Number, β::Number
+            α::Number, β::Number; allocator = TA.DefaultAllocator()
         )
         permute_alg === TA.DefaultAlgorithm() || throw(
             ArgumentError(
@@ -79,7 +109,7 @@ for Backend in (:DefaultBackend, :StridedBLAS, :BaseCopy, :BaseView)
             )
         )
         return tensorcontract!(
-            backend, TO.DefaultAllocator(),
+            backend, TA.to_tensoroperations_allocator(allocator),
             a_dest, perm_dest_codomain, perm_dest_domain,
             isconj1, a1, perm1_codomain, perm1_domain,
             isconj2, a2, perm2_codomain, perm2_domain,
@@ -93,10 +123,10 @@ for Backend in (:DefaultBackend, :StridedNative, :TBLISBackend, :cuTENSORBackend
             a_dest, perm_dest_codomain, perm_dest_domain,
             isconj1::Bool, a1, perm1_codomain, perm1_domain,
             isconj2::Bool, a2, perm2_codomain, perm2_domain,
-            α::Number, β::Number
+            α::Number, β::Number; allocator = TA.DefaultAllocator()
         )
         return tensorcontract!(
-            backend, TO.DefaultAllocator(),
+            backend, TA.to_tensoroperations_allocator(allocator),
             a_dest, perm_dest_codomain, perm_dest_domain,
             isconj1, a1, perm1_codomain, perm1_domain,
             isconj2, a2, perm2_codomain, perm2_domain,
@@ -134,12 +164,13 @@ function TO.tensorcontract!(
         backend::TA.ContractAlgorithm,
         allocator
     )
+    kwargs = allocator isa TO.DefaultAllocator ? (;) : (; allocator)
     return TA.contractpermconjadd!(
         backend,
         a_dest, permblocks_dest...,
         conj1, a1, permblocks1...,
         conj2, a2, permblocks2...,
-        α, β
+        α, β; kwargs...
     )
 end
 

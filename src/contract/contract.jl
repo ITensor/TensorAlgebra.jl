@@ -93,19 +93,20 @@ function contractpermalign(
         perm_dest_codomain, perm_dest_domain,
         a1, perm1_codomain, perm1_domain,
         a2, perm2_codomain, perm2_domain;
-        kwargs...
+        allocator = DefaultAllocator(), kwargs...
     )
     a_dest = allocate_output(
         contract,
         perm_dest_codomain, perm_dest_domain,
         a1, perm1_codomain, perm1_domain,
-        a2, perm2_codomain, perm2_domain
+        a2, perm2_codomain, perm2_domain;
+        allocator_kwargs(output_allocator(allocator))...
     )
     return contractperm!(
         a_dest, perm_dest_codomain, perm_dest_domain,
         a1, perm1_codomain, perm1_domain,
         a2, perm2_codomain, perm2_domain;
-        kwargs...
+        allocator_kwargs(allocator)..., kwargs...
     )
 end
 
@@ -395,20 +396,20 @@ function _contractpermconjscalealign(
         isconj1::Bool, a1, perm1_codomain, perm1_domain,
         isconj2::Bool, a2, perm2_codomain, perm2_domain,
         α::Number;
-        kwargs...
+        allocator = DefaultAllocator(), kwargs...
     )
     a_dest = allocate_output(
         contractpermconjscalealign,
         perm_dest_codomain, perm_dest_domain,
         isconj1, a1, perm1_codomain, perm1_domain,
         isconj2, a2, perm2_codomain, perm2_domain,
-        α
+        α; allocator_kwargs(output_allocator(allocator))...
     )
     return contractpermconjscale!(
         a_dest, perm_dest_codomain, perm_dest_domain,
         isconj1, a1, perm1_codomain, perm1_domain,
         isconj2, a2, perm2_codomain, perm2_domain,
-        α; kwargs...
+        α; allocator_kwargs(allocator)..., kwargs...
     )
 end
 
@@ -741,7 +742,8 @@ end
     contractpermopadd!(a_dest, perm_dest_codomain, perm_dest_domain,
                        op1, a1, perm1_codomain, perm1_domain,
                        op2, a2, perm2_codomain, perm2_domain, α, β;
-                       alg = nothing, backend = nothing) -> a_dest
+                       alg = nothing, backend = nothing,
+                       allocator = TensorAlgebra.DefaultAllocator()) -> a_dest
     contractpermopadd!(alg, a_dest, perm_dest_codomain, perm_dest_domain,
                        op1, a1, perm1_codomain, perm1_domain,
                        op2, a2, perm2_codomain, perm2_domain, α, β) -> a_dest
@@ -750,7 +752,8 @@ end
 `perm1_domain` of `a1` and `perm2_codomain` of `a2`, with the dimensions of `a_dest` ordered
 by the destination permutations. Each `op` is `identity` or `conj`. Passing only `backend` uses
 the algorithm that backend implements, [`MatricizeContract`](@ref) unless it only provides a
-[`DirectContract`](@ref).
+[`DirectContract`](@ref). The algorithm allocates its temporaries from `allocator` and releases
+them before returning.
 
 An array type overloads the second form for the algorithms it supports.
 """
@@ -759,7 +762,7 @@ function contractpermopadd!(
         op1, a1, perm1_codomain, perm1_domain,
         op2, a2, perm2_codomain, perm2_domain,
         α::Number, β::Number;
-        alg = nothing, backend = nothing
+        alg = nothing, backend = nothing, allocator = DefaultAllocator()
     )
     # Inputs are validated by the algorithm's method.
     kwargs = isnothing(backend) ? (;) : (; backend)
@@ -769,7 +772,7 @@ function contractpermopadd!(
         a_dest, perm_dest_codomain, perm_dest_domain,
         isopconj(op1), a1, perm1_codomain, perm1_domain,
         isopconj(op2), a2, perm2_codomain, perm2_domain,
-        α, β
+        α, β; allocator_kwargs(allocator)...
     )
 end
 
@@ -779,7 +782,7 @@ function contractpermopadd!(
         a_dest, perm_dest_codomain, perm_dest_domain,
         op1, a1, perm1_codomain, perm1_domain,
         op2, a2, perm2_codomain, perm2_domain,
-        α::Number, β::Number
+        α::Number, β::Number; kwargs...
     )
     return throw(
         MethodError(
@@ -844,14 +847,14 @@ function contractpermconjadd!(
         a_dest, perm_dest_codomain, perm_dest_domain,
         isconj1::Bool, a1, perm1_codomain, perm1_domain,
         isconj2::Bool, a2, perm2_codomain, perm2_domain,
-        α::Number, β::Number
+        α::Number, β::Number; kwargs...
     )
     return contractpermopadd!(
         algorithm,
         a_dest, perm_dest_codomain, perm_dest_domain,
         conjop(isconj1), a1, perm1_codomain, perm1_domain,
         conjop(isconj2), a2, perm2_codomain, perm2_domain,
-        α, β
+        α, β; kwargs...
     )
 end
 
@@ -878,7 +881,7 @@ function contractpermopadd!(
         a_dest, perm_dest_codomain, perm_dest_domain,
         op1, a1, perm1_codomain, perm1_domain,
         op2, a2, perm2_codomain, perm2_domain,
-        α::Number, β::Number
+        α::Number, β::Number; allocator = DefaultAllocator()
     )
     backend = resolve_backend(contract!, algorithm.backend, (a_dest, a1, a2))
     return contractpermconjadd_direct!(
@@ -886,7 +889,7 @@ function contractpermopadd!(
         a_dest, perm_dest_codomain, perm_dest_domain,
         isopconj(op1), a1, perm1_codomain, perm1_domain,
         isopconj(op2), a2, perm2_codomain, perm2_domain,
-        α, β
+        α, β; allocator_kwargs(allocator)...
     )
 end
 

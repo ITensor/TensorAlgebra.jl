@@ -1,0 +1,172 @@
+using Adapt: adapt
+using TensorAlgebra: TensorAlgebra, DefaultAllocator, DirectPermute, allocator_checkpoint!,
+    allocator_reset!, checkpoint, contract, matricize, output_allocator, permutedims,
+    similar_map, temporary, unmatricizecopy
+using TensorKit: TensorKit, ℂ, ⊗
+using TensorOperations: TensorOperations as TO
+using Test: @test, @testset
+
+include("setup.jl")
+
+# Counts the dense allocations served from it, and records its checkpoints and resets.
+struct CountingAllocator
+    nallocs::Base.RefValue{Int}
+    log::Vector{Any}
+end
+CountingAllocator() = CountingAllocator(Ref(0), Any[])
+function TensorAlgebra.similar_map(
+        allocator::CountingAllocator, prototype::DenseArray, ::Type{T},
+        axes_codomain::Tuple{Vararg{Base.OneTo}}, axes_domain::Tuple{Vararg{Base.OneTo}}
+    ) where {T}
+    allocator.nallocs[] += 1
+    return similar_map(prototype, T, axes_codomain, axes_domain)
+end
+function TensorAlgebra.allocator_checkpoint!(allocator::CountingAllocator)
+    cp = length(allocator.log) + 1
+    push!(allocator.log, (:checkpoint, cp))
+    return cp
+end
+function TensorAlgebra.allocator_reset!(allocator::CountingAllocator, cp)
+    push!(allocator.log, (:reset, cp))
+    return allocator
+end
+
+@testset "allocators (arraytype=$arrayt)" for arrayt in arraytypes
+    dev = adapt(arrayt)
+    a = dev(randn(3, 4, 5))
+    b = dev(randn(4, 6, 5))
+
+    @testset "output and temporary allocators" begin
+        allocator = CountingAllocator()
+        @test output_allocator(allocator) === DefaultAllocator()
+        @test output_allocator(temporary(allocator)) === allocator
+        @test temporary(temporary(allocator)) === temporary(allocator)
+        @test temporary(DefaultAllocator()) === DefaultAllocator()
+    end
+
+    @testset "permute, matricize and unmatricize" begin
+        # Results are outputs, so they come from the allocator only through `temporary`.
+        allocator = CountingAllocator()
+        a_perm = permutedims(a, (2, 1, 3); allocator)
+        @test allocator.nallocs[] == 0
+        @test a_perm ≈ Base.permutedims(a, (2, 1, 3))
+        a_perm = permutedims(a, (2, 1, 3); allocator = temporary(allocator))
+        @test allocator.nallocs[] == 1
+        @test a_perm ≈ Base.permutedims(a, (2, 1, 3))
+
+        allocator = CountingAllocator()
+        m = matricize(a, (1, 3), (2,); allocator)
+        @test allocator.nallocs[] == 0
+        m = matricize(a, (1, 3), (2,); allocator = temporary(allocator))
+        @test allocator.nallocs[] == 1
+        @test m ≈ reshape(Base.permutedims(a, (1, 3, 2)), (15, 4))
+        # A view allocates nothing.
+        matricize(a, (1,), (2, 3); allocator = temporary(allocator))
+        @test allocator.nallocs[] == 1
+
+        allocator = CountingAllocator()
+        a_unmat = unmatricizecopy(
+            m, (Base.OneTo(3), Base.OneTo(5)), (Base.OneTo(4),);
+            allocator = temporary(allocator)
+        )
+        @test allocator.nallocs[] == 1
+        @test a_unmat ≈ Base.permutedims(a, (1, 3, 2))
+    end
+
+    @testset "contract" begin
+        c_ref, labels_ref = contract(a, (:i, :j, :k), b, (:j, :l, :k))
+        allocator = CountingAllocator()
+        c, labels = contract(a, (:i, :j, :k), b, (:j, :l, :k); allocator)
+        @test labels == labels_ref
+        @test c ≈ c_ref
+        nallocs = allocator.nallocs[]
+        @test nallocs > 0
+        # The temporaries are released by one checkpoint and reset around them.
+        @test allocator.log == [(:checkpoint, 1), (:reset, 1)]
+
+        # As a temporary itself, the output comes from the allocator too.
+        allocator = CountingAllocator()
+        c, _ = contract(a, (:i, :j, :k), b, (:j, :l, :k); allocator = temporary(allocator))
+        @test allocator.nallocs[] == nallocs + 1
+        @test c ≈ c_ref
+
+        # The allocator reaches the permutes of a chosen permute algorithm.
+        allocator = CountingAllocator()
+        alg = TensorAlgebra.MatricizeContract(; permute_alg = DirectPermute())
+        c, _ = contract(a, (:i, :j, :k), b, (:j, :l, :k); alg, allocator)
+        @test allocator.nallocs[] == nallocs
+        @test c ≈ c_ref
+    end
+
+    @testset "checkpoint" begin
+        allocator = CountingAllocator()
+        result = checkpoint(allocator) do
+            checkpoint(() -> nothing, allocator)
+            return 2
+        end
+        @test result == 2
+        @test allocator.log ==
+            [(:checkpoint, 1), (:checkpoint, 2), (:reset, 2), (:reset, 1)]
+        @test checkpoint(() -> 3, DefaultAllocator()) == 3
+        @test isnothing(allocator_checkpoint!(DefaultAllocator()))
+        @test allocator_reset!(DefaultAllocator(), nothing) === DefaultAllocator()
+    end
+end
+
+@testset "TensorOperations allocators" begin
+    a = randn(3, 4, 5)
+    b = randn(4, 6, 5)
+    c_ref, _ = contract(a, (:i, :j, :k), b, (:j, :l, :k))
+
+    @testset "conversion" begin
+        buffer = TO.BufferAllocator()
+        @test TensorAlgebra.to_tensoroperations_allocator(DefaultAllocator()) ===
+            TO.DefaultAllocator()
+        @test TensorAlgebra.to_tensoroperations_allocator(temporary(buffer)) === buffer
+        @test TensorAlgebra.to_tensoroperations_allocator(buffer) === buffer
+        @test TensorAlgebra.to_tensoroperations_allocator(TO.ManualAllocator()) ===
+            TO.ManualAllocator()
+    end
+
+    @testset "BufferAllocator" begin
+        buffer = TO.BufferAllocator()
+        m = similar_map(buffer, a, Float64, (Base.OneTo(3),), (Base.OneTo(20),))
+        @test m isa Matrix{Float64}
+        @test size(m) == (3, 20)
+        @test buffer.offset > 0
+        TensorAlgebra.allocator_reset!(buffer, TensorAlgebra.allocator_checkpoint!(buffer))
+        # Only bits types are served from the buffer.
+        m = similar_map(buffer, a, BigFloat, (Base.OneTo(3),), (Base.OneTo(4),))
+        @test m isa Matrix{BigFloat}
+
+        buffer = TO.BufferAllocator()
+        c, _ = contract(a, (:i, :j, :k), b, (:j, :l, :k); allocator = buffer)
+        @test c ≈ c_ref
+        @test buffer.offset == 0
+    end
+
+    @testset "TensorOperations backends ($backend)" for backend in
+        (
+            TO.StridedBLAS(),
+            TO.StridedNative(),
+            TO.DefaultBackend(),
+        )
+        buffer = TO.BufferAllocator()
+        c, _ = contract(a, (:i, :j, :k), b, (:j, :l, :k); backend, allocator = buffer)
+        @test c ≈ c_ref
+        a_perm = permutedims(
+            a, (2, 1, 3); alg = DirectPermute(; backend), allocator = buffer
+        )
+        @test a_perm ≈ Base.permutedims(a, (2, 1, 3))
+    end
+
+    @testset "TensorKit" begin
+        t1 = randn(ℂ^2 ⊗ ℂ^3, ℂ^4)
+        t2 = randn(ℂ^4, ℂ^5)
+        t_ref, labels_ref = contract(t1, (:i, :j, :k), t2, (:k, :l))
+        t, labels =
+            contract(t1, (:i, :j, :k), t2, (:k, :l); allocator = TO.BufferAllocator())
+        @test labels == labels_ref
+        @test t ≈ t_ref
+    end
+end

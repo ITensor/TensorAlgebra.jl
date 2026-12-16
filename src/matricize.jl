@@ -46,9 +46,10 @@ function permutedimsconj(isconj::Bool, src, perm_codomain, perm_domain; kwargs..
 end
 
 """
-    allocate_output(f, args...)
+    allocate_output(f, args...; allocator = TensorAlgebra.DefaultAllocator())
 
-Allocate the destination that `f` writes its result into when called with `args`.
+Allocate the destination that `f` writes its result into when called with `args`, with its
+storage from `allocator` through [`similar_map`](@ref).
 """
 function allocate_output end
 
@@ -100,10 +101,16 @@ end
 
 [`bipermutedimsop`](@ref) with `op = isconj ? conj : identity`.
 """
-function bipermutedimsconj(isconj::Bool, a, perm_codomain, perm_domain; kwargs...)
+function bipermutedimsconj(
+        isconj::Bool, a, perm_codomain, perm_domain;
+        allocator = DefaultAllocator(), kwargs...
+    )
     # Allocates through the `permutedimsop` key, since registered downstream releases overload it.
     # Forward to `bipermutedimsconjscale` with `α = true` once they overload its key instead.
-    dest = allocate_output(permutedimsop, conjop(isconj), a, perm_codomain, perm_domain)
+    dest = allocate_output(
+        permutedimsop, conjop(isconj), a, perm_codomain, perm_domain;
+        allocator_kwargs(output_allocator(allocator))...
+    )
     return bipermutedimsconjadd!(
         dest, isconj, a, perm_codomain, perm_domain, true, false; kwargs...
     )
@@ -125,9 +132,13 @@ end
 [`bipermutedimsopscale`](@ref) with `op = isconj ? conj : identity`.
 """
 function bipermutedimsconjscale(
-        isconj::Bool, a, perm_codomain, perm_domain, α::Number; kwargs...
+        isconj::Bool, a, perm_codomain, perm_domain, α::Number;
+        allocator = DefaultAllocator(), kwargs...
     )
-    dest = allocate_output(bipermutedimsconjscale, isconj, a, perm_codomain, perm_domain, α)
+    dest = allocate_output(
+        bipermutedimsconjscale, isconj, a, perm_codomain, perm_domain, α;
+        allocator_kwargs(output_allocator(allocator))...
+    )
     return bipermutedimsconjscale!(
         dest,
         isconj,
@@ -162,26 +173,26 @@ function bipermutedimsconjscale!(
 end
 
 function allocate_output(
-        ::typeof(bipermutedimsconjscale), isconj::Bool, src, perm_co, perm_do, α
+        ::typeof(bipermutedimsconjscale), isconj::Bool, src, perm_co, perm_do, α;
+        allocator = DefaultAllocator()
     )
     T = Base.promote_op(*, typeof(α), eltype(src))
     axes_co = map(i -> conjop(isconj)(axes(src, i)), perm_co)
     axes_do = map(i -> conjop(isconj)(axes(src, i)), perm_do)
     # `similar_map` takes the domain axes un-dualized.
-    return similar_map(src, T, axes_co, conj.(axes_do))
+    return similar_map(allocator, src, T, axes_co, conj.(axes_do))
 end
 # Deprecated keys. `permutedimsop` is still overloaded downstream.
-function allocate_output(::typeof(bipermutedimsopscale), op, src, perm_co, perm_do, α)
-    return allocate_output(bipermutedimsconjscale, isopconj(op), src, perm_co, perm_do, α)
-end
-function allocate_output(::typeof(permutedimsop), op, src, perm_co, perm_do)
+function allocate_output(
+        ::typeof(bipermutedimsopscale), op, src, perm_co, perm_do, α; kwargs...
+    )
     return allocate_output(
-        bipermutedimsconjscale,
-        isopconj(op),
-        src,
-        perm_co,
-        perm_do,
-        true
+        bipermutedimsconjscale, isopconj(op), src, perm_co, perm_do, α; kwargs...
+    )
+end
+function allocate_output(::typeof(permutedimsop), op, src, perm_co, perm_do; kwargs...)
+    return allocate_output(
+        bipermutedimsconjscale, isopconj(op), src, perm_co, perm_do, true; kwargs...
     )
 end
 
@@ -202,10 +213,12 @@ end
 [`bipermutedimsopadd`](@ref) with `op = isconj ? conj : identity`.
 """
 function bipermutedimsconjadd(
-        b, isconj::Bool, a, perm_codomain, perm_domain, α::Number, β::Number; kwargs...
+        b, isconj::Bool, a, perm_codomain, perm_domain, α::Number, β::Number;
+        allocator = DefaultAllocator(), kwargs...
     )
     dest = allocate_output(
-        bipermutedimsconjadd, b, isconj, a, perm_codomain, perm_domain, α, β
+        bipermutedimsconjadd, b, isconj, a, perm_codomain, perm_domain, α, β;
+        allocator_kwargs(output_allocator(allocator))...
     )
     scaleadd!(dest, b, β, false)
     return bipermutedimsconjadd!(
@@ -214,18 +227,24 @@ function bipermutedimsconjadd(
 end
 
 function allocate_output(
-        ::typeof(bipermutedimsconjadd), b, isconj::Bool, a, perm_co, perm_do, α, β
+        ::typeof(bipermutedimsconjadd), b, isconj::Bool, a, perm_co, perm_do, α, β;
+        allocator = DefaultAllocator()
     )
     T = Base.promote_op(
         +,
         Base.promote_op(*, typeof(β), eltype(b)),
         Base.promote_op(*, typeof(α), eltype(a))
     )
-    return similar(b, T)
+    allocator === DefaultAllocator() && return similar(b, T)
+    return similar_map(allocator, b, T, axes(b), ())
 end
 # Deprecated key.
-function allocate_output(::typeof(bipermutedimsopadd), b, op, a, perm_co, perm_do, α, β)
-    return allocate_output(bipermutedimsconjadd, b, isopconj(op), a, perm_co, perm_do, α, β)
+function allocate_output(
+        ::typeof(bipermutedimsopadd), b, op, a, perm_co, perm_do, α, β; kwargs...
+    )
+    return allocate_output(
+        bipermutedimsconjadd, b, isopconj(op), a, perm_co, perm_do, α, β; kwargs...
+    )
 end
 
 """
@@ -312,9 +331,14 @@ end
 
 Matricize `op.(a)` into new storage that the caller owns. `op` is `identity` or `conj`.
 """
-function matricizeopcopy(op, a, perm_codomain, perm_domain; kwargs...)
+function matricizeopcopy(
+        op, a, perm_codomain, perm_domain; allocator = DefaultAllocator(), kwargs...
+    )
     check_biperm(a, perm_codomain, perm_domain)
-    dest = allocate_output(matricizeconj, isopconj(op), a, perm_codomain, perm_domain)
+    dest = allocate_output(
+        matricizeconj, isopconj(op), a, perm_codomain, perm_domain;
+        allocator_kwargs(output_allocator(allocator))...
+    )
     return matricizeconj!(dest, isopconj(op), a, perm_codomain, perm_domain; kwargs...)
 end
 
@@ -370,7 +394,7 @@ function matricizeconj!(dest, isconj::Bool, a, perm_codomain, perm_domain; kwarg
 end
 
 function allocate_output(
-        ::typeof(matricizeconj), isconj::Bool, a, perm_codomain, perm_domain
+        ::typeof(matricizeconj), isconj::Bool, a, perm_codomain, perm_domain; kwargs...
     )
     return throw(
         MethodError(
@@ -380,8 +404,12 @@ function allocate_output(
     )
 end
 # Deprecated key.
-function allocate_output(::typeof(matricizeop), op, a, perm_codomain, perm_domain)
-    return allocate_output(matricizeconj, isopconj(op), a, perm_codomain, perm_domain)
+function allocate_output(
+        ::typeof(matricizeop), op, a, perm_codomain, perm_domain; kwargs...
+    )
+    return allocate_output(
+        matricizeconj, isopconj(op), a, perm_codomain, perm_domain; kwargs...
+    )
 end
 
 """
@@ -426,14 +454,19 @@ function unmatricizeview(m, axes_codomain, axes_domain)
 end
 
 """
-    unmatricizecopy(m, axes_codomain, axes_domain) -> a
+    unmatricizecopy(m, axes_codomain, axes_domain;
+                    allocator = TensorAlgebra.DefaultAllocator()) -> a
 
-Unfold the matrix `m` like [`unmatricize`](@ref), into new storage that the caller owns. Customize
+Unfold the matrix `m` like [`unmatricize`](@ref), into new storage that the caller owns, allocated
+from [`TensorAlgebra.output_allocator(allocator)`](@ref TensorAlgebra.output_allocator). Customize
 it through `allocate_output(unmatricize, m, axes_codomain, axes_domain)`, which allocates the
 result, and [`unmatricizeadd!`](@ref), which fills it.
 """
-function unmatricizecopy(m, axes_codomain, axes_domain)
-    a = allocate_output(unmatricize, m, axes_codomain, axes_domain)
+function unmatricizecopy(m, axes_codomain, axes_domain; allocator = DefaultAllocator())
+    a = allocate_output(
+        unmatricize, m, axes_codomain, axes_domain;
+        allocator_kwargs(output_allocator(allocator))...
+    )
     return unmatricize!(a, m, Val(length(axes_codomain)))
 end
 
@@ -448,12 +481,12 @@ function isoutputview(::typeof(unmatricize), m, axes_codomain, axes_domain)
 end
 
 function allocate_output(
-        ::typeof(unmatricize),
-        m::AbstractMatrix,
-        axes_codomain,
-        axes_domain
+        ::typeof(unmatricize), m::AbstractMatrix, axes_codomain, axes_domain;
+        allocator = DefaultAllocator()
     )
-    return similar(m, eltype(m), (axes_codomain..., conj.(axes_domain)...))
+    allocator === DefaultAllocator() &&
+        return similar(m, eltype(m), (axes_codomain..., conj.(axes_domain)...))
+    return similar_map(allocator, m, eltype(m), axes_codomain, axes_domain)
 end
 
 """
@@ -525,11 +558,17 @@ function matricizeopview(op, a::DenseArray, perm_codomain, perm_domain)
     return isopconj(op) ? adjoint(m) : transpose(m)
 end
 function allocate_output(
-        ::typeof(matricizeconj), isconj::Bool, a::AbstractArray, perm_codomain, perm_domain
+        ::typeof(matricizeconj), isconj::Bool, a::AbstractArray, perm_codomain, perm_domain;
+        allocator = DefaultAllocator()
     )
-    size_codomain = map(i -> size(a, i), perm_codomain)
-    size_domain = map(i -> size(a, i), perm_domain)
-    return similar(a, eltype(a), (prod(size_codomain), prod(size_domain)))
+    length_codomain = prod(i -> size(a, i), perm_codomain; init = 1)
+    length_domain = prod(i -> size(a, i), perm_domain; init = 1)
+    allocator === DefaultAllocator() &&
+        return similar(a, eltype(a), (length_codomain, length_domain))
+    return similar_map(
+        allocator, a, eltype(a), (Base.OneTo(length_codomain),),
+        (Base.OneTo(length_domain),)
+    )
 end
 function matricizeconj!(
         dest, isconj::Bool, a::AbstractArray, perm_codomain, perm_domain; kwargs...
