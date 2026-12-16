@@ -12,49 +12,27 @@ function scalar_cotangent(f, x::Number, Δa)
 end
 
 """
-    contractpermconjadd_pullback!(Δa_dest, Δa1, Δa2,
-                                  a_dest, perm_dest_codomain, perm_dest_domain,
-                                  isconj1::Bool, a1, perm1_codomain, perm1_domain,
-                                  isconj2::Bool, a2, perm2_codomain, perm2_domain,
-                                  α, β; alg = nothing) -> Δa_dest, Δa1, Δa2, Δα, Δβ
     contractpermconjadd_pullback!(algorithm::ContractAlgorithm, Δa_dest, Δa1, Δa2,
                                   a_dest, perm_dest_codomain, perm_dest_domain,
                                   isconj1::Bool, a1, perm1_codomain, perm1_domain,
                                   isconj2::Bool, a2, perm2_codomain, perm2_domain,
                                   α, β) -> Δa_dest, Δa1, Δa2, Δα, Δβ
 
-Reverse-mode pullback of [`contractpermconjadd!`](@ref) called with the same arguments,
-independent of any automatic differentiation package. `a_dest` is the value of the destination
-before the call overwrote it. The contractions forming the cotangents of `a1` and `a2` use the
-algorithm of the forward call.
+Reverse-mode pullback of [`contractpermconjadd!`](@ref) called with the same algorithm and
+arguments, independent of any automatic differentiation package. `a_dest` is the value of the
+destination before the call overwrote it. The cotangents of `a1` and `a2` are formed by
+contractions that use `algorithm`.
 
 On entry `Δa_dest` holds the cotangent of the output, and it is overwritten with the cotangent of
 the original `a_dest`. The cotangents of `a1` and `a2` are accumulated into `Δa1` and `Δa2`. `Δα`
 and `Δβ` are the cotangents of `α` and `β`, or `nothing` for an integer or `Bool` coefficient,
 which is not differentiable.
 
-Packages overload the second form for array types whose cotangents need more than the generic
-contractions, for example to apply fermionic signs.
+Packages overload it for array types whose cotangents need more than the generic contractions,
+for example to apply fermionic signs.
 
 See also [`bipermutedimsconjadd_pullback!`](@ref).
 """
-function contractpermconjadd_pullback!(
-        Δa_dest, Δa1, Δa2,
-        a_dest, perm_dest_codomain, perm_dest_domain,
-        isconj1::Bool, a1, perm1_codomain, perm1_domain,
-        isconj2::Bool, a2, perm2_codomain, perm2_domain,
-        α::Number, β::Number;
-        alg = nothing
-    )
-    algorithm = select_algorithm(contract!, alg, (a_dest, a1, a2))
-    return contractpermconjadd_pullback!(
-        algorithm, Δa_dest, Δa1, Δa2,
-        a_dest, perm_dest_codomain, perm_dest_domain,
-        isconj1, a1, perm1_codomain, perm1_domain,
-        isconj2, a2, perm2_codomain, perm2_domain,
-        α, β
-    )
-end
 function contractpermconjadd_pullback!(
         algorithm::ContractAlgorithm, Δa_dest, Δa1, Δa2,
         a_dest, perm_dest_codomain, perm_dest_domain,
