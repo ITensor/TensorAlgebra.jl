@@ -258,6 +258,20 @@ Base.axes(a::NotAnArray, d::Int) = axes(a.parent, d)
         bipermutedimsopadd!(dest, identity, src, (), (), T(3), T(5))
         @test Array(dest)[] == 3 * 7 + 5 * 2
     end
+    @testset "bipermutedimsopadd! with α=0 does not read src (arraytype=$arrayt)" for arrayt in
+        arraytypes
+
+        dev = adapt(arrayt)
+        src = dev(fill(NaN, 2, 3, 4))
+        for op in (identity, conj)
+            dest = dev(fill(NaN, 4, 2, 3))
+            bipermutedimsopadd!(dest, op, src, (3, 1), (2,), 0, 0)
+            @test Array(dest) == zeros(4, 2, 3)
+            dest = dev(fill(2.0, 4, 2, 3))
+            bipermutedimsopadd!(dest, op, src, (3, 1), (2,), 0, 3)
+            @test Array(dest) == fill(6.0, 4, 2, 3)
+        end
+    end
     @testset "permutedims / permutedims! (out-of-place, arraytype=$arrayt)" for arrayt in
         arraytypes
 
