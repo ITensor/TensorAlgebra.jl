@@ -7,8 +7,8 @@ using TensorAlgebra: BiTuple, ConjArray, ContractAlgorithm, LinearBroadcasted, P
     bipermutedimsopadd_pullback!, check_input, contract, contract!, contract_labels,
     contractpermalign, contractpermconjadd!, contractpermconjscalealign, contractpermopadd!,
     contractpermopadd_pullback!, contractpermopalign, contractpermopscalealign,
-    decode_contraction_labels, default_algorithm, encode_contraction_labels,
-    labels_to_biperms, select_algorithm
+    decode_contraction_labels, default_algorithm, dot, encode_contraction_labels,
+    labels_to_biperms, labels_to_perm, select_algorithm
 
 Mooncake.tangent_type(::Type{<:BiTuple}) = Mooncake.NoTangent
 Mooncake.tangent_type(::Type{<:ContractAlgorithm}) = Mooncake.NoTangent
@@ -63,6 +63,7 @@ Mooncake.tangent_type(::Type{<:ContractAlgorithm}) = Mooncake.NoTangent
     typeof(check_input), typeof(contractpermconjadd!), Any, Any, Any, Any, Any, Any, Any,
     Any, Any, Any, Any, Any, Any,
 }
+@zero_derivative DefaultCtx Tuple{typeof(labels_to_perm), typeof(dot), Val, Any, Any}
 @zero_derivative DefaultCtx Tuple{typeof(contract_labels), Any, Any}
 @zero_derivative DefaultCtx Tuple{typeof(contract_labels), Any, Any, Any, Any}
 @zero_derivative DefaultCtx Tuple{typeof(encode_contraction_labels), Any, Any}

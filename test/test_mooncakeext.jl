@@ -1,4 +1,4 @@
-using LinearAlgebra: diag
+using LinearAlgebra: Diagonal, diag
 using Mooncake: Mooncake
 using Random: Random
 using TensorAlgebra: TensorAlgebra, BiTuple, ContractAlgorithm, DefaultContractAlgorithm,
@@ -197,6 +197,33 @@ end
             mode, is_primitive = false, unsafe_perturb = true
         )
     end
+    @testset "bipermutedimsopadd! (Diagonal source)" begin
+        src = Diagonal(randn(rng, elt, 3))
+        dest = randn(rng, elt, 3, 3)
+        Mooncake.TestUtils.test_rule(
+            rng, bipermutedimsopadd!, dest, identity, src, (2,), (1,), α, β;
+            mode, is_primitive = true
+        )
+    end
+    @testset "contract with a Diagonal" begin
+        u = randn(rng, elt, 3, 2)
+        s = Diagonal(randn(rng, elt, 2))
+        Mooncake.TestUtils.test_rule(
+            rng, contract, u, (:i, :u), s, (:u, :v); mode, is_primitive = false
+        )
+        Mooncake.TestUtils.test_rule(
+            rng, contract, s, (:u, :v), u, (:i, :u); mode, is_primitive = false
+        )
+    end
+    @testset "dot (labels=$(typeof(labels_a)))" for (labels_a, labels_b) in (
+            ((:i, :j, :k), (:k, :i, :j)), ([:i, :j, :k], [:k, :i, :j]),
+        )
+        a = randn(rng, elt, 2, 3, 4)
+        b = randn(rng, elt, 4, 2, 3)
+        Mooncake.TestUtils.test_rule(
+            rng, TensorAlgebra.dot, a, labels_a, b, labels_b; mode, is_primitive = false
+        )
+    end
     @testset "contract with labels" begin
         a1 = randn(rng, elt, 2, 3, 4)
         a2 = randn(rng, elt, 4, 5, 3, 2)
@@ -243,6 +270,16 @@ end
             return sum(diag(s) .^ 3) + real(sum(w .* usvᴴ))
         end
         Mooncake.TestUtils.test_rule(rng, svd_loss, a, w; mode, is_primitive = false)
+        # Reconstruct through the `Diagonal` `s` directly.
+        function svd_diagonal_loss(a, w)
+            u, s, vᴴ = svd_compact(a, labels_a, labels_codomain, labels_domain)
+            us = contractalign((:c, :a, :r′), u, (:c, :a, :r), s, (:r, :r′))
+            usvᴴ = contractalign(labels_a, us, (:c, :a, :r′), vᴴ, (:r′, :d, :b))
+            return real(sum(w .* usvᴴ))
+        end
+        Mooncake.TestUtils.test_rule(
+            rng, svd_diagonal_loss, a, w; mode, is_primitive = false
+        )
 
         w_projector = randn(rng, elt, 4, 2, 4, 2)
         function qr_loss(a, w, w_projector)
