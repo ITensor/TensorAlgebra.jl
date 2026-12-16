@@ -274,13 +274,14 @@ Base.axes(a::NotAnArray, d::Int) = axes(a.parent, d)
     end
     @testset "bipermutedimsopadd! on strided arrays does not allocate" begin
         # Allocation counts are only meaningful for CPU arrays, so this doesn't loop over
-        # `arraytypes`.
+        # `arraytypes`. Julia 1.10 heap-allocates the `StridedView`s of an `Array`.
         f!(dest, src, pc, pd, β) = bipermutedimsopadd!(dest, identity, src, pc, pd, 2.0, β)
         src = randn(2, 3, 4, 5)
         dest = randn(4, 5, 2, 3)
         for β in (0.0, 3.0)
             f!(dest, src, (3, 4), (1, 2), β)
-            @test (@allocated f!(dest, src, (3, 4), (1, 2), β)) == 0
+            @test (@allocated f!(dest, src, (3, 4), (1, 2), β)) == 0 broken =
+                VERSION < v"1.11"
         end
     end
     @testset "permutedims / permutedims! (out-of-place, arraytype=$arrayt)" for arrayt in
