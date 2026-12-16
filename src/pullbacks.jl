@@ -113,8 +113,6 @@ function contractpermconjadd_pullback_a2!(
     )
 end
 
-mightalias(a, b) = a isa AbstractArray && b isa AbstractArray && Base.mightalias(a, b)
-
 # Whether the cotangent `Δa` spans a restricted space that can't hold a general result of the
 # operation accumulated into it, such as a `Diagonal`. The pullbacks then form the full result and
 # project it onto `Δa` with `projectto!`.
@@ -178,7 +176,7 @@ function bipermutedimsconjadd_pullback!(
     )
     α′ = isconj ? α : conj(α)
     # In an in-place update such as `a = β * a + α * a` the two cotangents are the same array.
-    if mightalias(Δsrc, Δdest)
+    if Δsrc isa AbstractArray && Δdest isa AbstractArray && Base.mightalias(Δsrc, Δdest)
         Δdest_out = copy(Δdest)
         scale!(Δdest, conj(β))
     else
