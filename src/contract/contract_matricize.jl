@@ -54,6 +54,16 @@ end
         isconj1::Bool, a1, open1, contracted1,
         isconj2::Bool, a2, contracted2, open2
     )
+    function layout_cost(split1, split2, split_dest)
+        return cost(matricizeconj, isconj1, a1, split1...) +
+            cost(matricizeconj, isconj2, a2, split2...) +
+            cost(unmatricizeadd!, a_dest, split_dest...)
+    end
+    split_dest = (perm_dest_codomain, perm_dest_domain)
+    # Comparing all the layouts takes a significant part of a small contraction, so skip it when
+    # the first one, which `argmin` would pick on a tie, copies nothing.
+    cost1 = layout_cost((open1, contracted1), (contracted2, open2), split_dest)
+    iszero(cost1) && return (; swap = false, contracted1, contracted2)
     p = TupleTools.sortperm(contracted2)
     contracted1_alt = map(i -> contracted1[i], p)
     contracted2_alt = map(i -> contracted2[i], p)
@@ -67,14 +77,12 @@ end
         (contracted2, open2), (contracted2_alt, open2),
         (open2, contracted2), (open2, contracted2_alt),
     )
-    split_dest = (perm_dest_codomain, perm_dest_domain)
     split_dest_swapped = (perm_dest_domain, perm_dest_codomain)
     splits_dest = (split_dest, split_dest, split_dest_swapped, split_dest_swapped)
-    costs = map(splits1, splits2, splits_dest) do split1, split2, split_dest
-        return cost(matricizeconj, isconj1, a1, split1...) +
-            cost(matricizeconj, isconj2, a2, split2...) +
-            cost(unmatricizeadd!, a_dest, split_dest...)
-    end
+    costs = (
+        cost1,
+        map(layout_cost, Base.tail(splits1), Base.tail(splits2), Base.tail(splits_dest))...,
+    )
     i = argmin(costs)
     return (;
         swap = i > 2,
