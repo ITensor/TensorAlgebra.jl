@@ -230,12 +230,11 @@ function bipermutedimsopadd!(
     perm = (perm_codomain..., perm_domain...)
     check_input(bipermutedimsconjadd!, dest, isopconj(op), src, perm_codomain, perm_domain)
 
-    # `permuteddims` of an array returns a `Base.PermutedDimsArray`, whose type depends on the
-    # runtime value of `perm`, so the strided branch builds a `PermutedDimsArray` directly. The
-    # fallback broadcasts over `src`, which `PermutedDimsArray` doesn't support yet. Use
-    # `permuteddims` in both branches once it returns a `PermutedDimsArray`.
+    # Permute the `StridedView` directly, since `permuteddims` of an array returns a
+    # `Base.PermutedDimsArray`, whose type depends on the runtime value of `perm`. Use
+    # `permuteddims` here once it returns a `PermutedDimsArray`.
     if SV.isstrided(dest) && SV.isstrided(src)
-        src′ = SV.StridedView(PermutedDimsArray(src, perm))
+        src′ = Base.permutedims(SV.StridedView(src), perm)
         _conjadd!(SV.StridedView(dest), isopconj(op), src′, α, β)
     else
         _conjadd!(dest, isopconj(op), permuteddims(src, perm), α, β)
