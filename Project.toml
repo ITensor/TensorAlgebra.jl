@@ -17,6 +17,7 @@ TupleTools = "9d95972d-f1c8-5527-a6e0-b4b365fa01f6"
 
 [weakdeps]
 Adapt = "79e6a3ab-5dfb-504d-930d-738a2a938a0e"
+Bumper = "8ce10254-0962-460f-a3d8-1f77fea1446e"
 GPUArraysCore = "46192b85-c4d5-4398-a991-12ede77f4527"
 Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
 TensorKit = "07d1fe3e-3e46-537d-9eac-e9e13d0d4cec"
@@ -30,10 +31,12 @@ TensorAlgebraGPUArraysCoreExt = "GPUArraysCore"
 TensorAlgebraMooncakeExt = "Mooncake"
 TensorAlgebraTensorKitExt = ["TensorKit", "TensorOperations", "VectorInterface"]
 TensorAlgebraTensorKitSectorsExt = "TensorKitSectors"
+TensorAlgebraTensorOperationsBumperExt = ["Bumper", "TensorOperations"]
 TensorAlgebraTensorOperationsExt = "TensorOperations"
 
 [compat]
 Adapt = "4"
+Bumper = "0.6, 0.7"
 GPUArraysCore = "0.2"
 LinearAlgebra = "1.10"
 MatrixAlgebraKit = "0.6"

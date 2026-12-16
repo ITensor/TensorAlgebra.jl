@@ -1,10 +1,11 @@
 using Adapt: adapt
+using Bumper: Bumper
 using TensorAlgebra: TensorAlgebra, DefaultAllocator, DirectPermute, allocator_checkpoint!,
     allocator_reset!, checkpoint, contract, matricize, output_allocator, permutedims,
     similar_map, temporary_allocator, unmatricizecopy
 using TensorKit: TensorKit, ℂ, ⊗
 using TensorOperations: TensorOperations as TO
-using Test: @test, @testset
+using Test: @test, @test_throws, @testset
 
 include("setup.jl")
 
@@ -134,6 +135,20 @@ end
         @test TensorAlgebra.to_tensoroperations_allocator(buffer) === buffer
         @test TensorAlgebra.to_tensoroperations_allocator(TO.ManualAllocator()) ===
             TO.ManualAllocator()
+        slab = Bumper.SlabBuffer()
+        @test TensorAlgebra.to_tensoroperations_allocator(slab) === slab
+        @test TensorAlgebra.to_tensoroperations_allocator(temporary_allocator(slab)) ===
+            slab
+        @test_throws ArgumentError TensorAlgebra.to_tensoroperations_allocator(:unknown)
+    end
+
+    @testset "Bumper buffer" begin
+        slab = Bumper.SlabBuffer()
+        c, _ = contract(
+            a, (:i, :j, :k), b, (:j, :l, :k); backend = TO.StridedBLAS(),
+            allocator = slab
+        )
+        @test c ≈ c_ref
     end
 
     @testset "BufferAllocator" begin

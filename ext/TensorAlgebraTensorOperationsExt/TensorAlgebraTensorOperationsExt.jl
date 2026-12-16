@@ -37,14 +37,26 @@ function TA.allocator_reset!(allocator::TO.BufferAllocator, checkpoint)
 end
 
 # TensorOperations marks its own temporaries, so a `TemporaryAllocator` converts to the allocator
-# it wraps. Other allocators, such as TensorOperations' own and Bumper buffers (served by
-# TensorOperations' Bumper extension), are passed as they are, and TensorOperations allocates
-# normally for those it doesn't know.
+# it wraps. TensorOperations allocates normally with an allocator it doesn't know, which would
+# ignore the allocator silently, so unknown allocators are an error.
 TA.to_tensoroperations_allocator(::TA.DefaultAllocator) = TO.DefaultAllocator()
 function TA.to_tensoroperations_allocator(allocator::TA.TemporaryAllocator)
     return TA.to_tensoroperations_allocator(allocator.allocator)
 end
-TA.to_tensoroperations_allocator(allocator) = allocator
+# The GPU allocators are missing from older TensorOperations versions.
+for Allocator in (
+        :DefaultAllocator, :ManualAllocator, :BufferAllocator, :CUDAAllocator, :AMDAllocator,
+    )
+    isdefined(TO, Allocator) || continue
+    @eval TA.to_tensoroperations_allocator(allocator::TO.$Allocator) = allocator
+end
+function TA.to_tensoroperations_allocator(allocator)
+    return throw(
+        ArgumentError(
+            "`$(typeof(allocator))` is not supported as a TensorOperations allocator."
+        )
+    )
+end
 
 # Using TensorOperations backends as TensorAlgebra backends
 # ---------------------------------------------------------
