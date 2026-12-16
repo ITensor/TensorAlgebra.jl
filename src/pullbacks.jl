@@ -113,6 +113,8 @@ function contractpermconjadd_pullback_a2!(
     )
 end
 
+mightalias(a, b) = a isa AbstractArray && b isa AbstractArray && Base.mightalias(a, b)
+
 # Whether the cotangent `Δa` spans a restricted space that can't hold a general result of the
 # operation accumulated into it, such as a `Diagonal`. The pullbacks then form the full result and
 # project it onto `Δa` with `projectto!`.
@@ -175,12 +177,19 @@ function bipermutedimsconjadd_pullback!(
         Val(length(perm_codomain))
     )
     α′ = isconj ? α : conj(α)
-    T = promote_type(typeof(α′), eltype(Δdest))
+    # In an in-place update such as `a = β * a + α * a` the two cotangents are the same array.
+    if mightalias(Δsrc, Δdest)
+        Δdest_out = copy(Δdest)
+        scale!(Δdest, conj(β))
+    else
+        Δdest_out = Δdest
+    end
+    T = promote_type(typeof(α′), eltype(Δdest_out))
     if !(eltype(Δsrc) <: Real && T <: Complex || isrestrictedcotangent(Δsrc))
         bipermutedimsconjadd!(
             Δsrc,
             isconj,
-            Δdest,
+            Δdest_out,
             invperm_codomain,
             invperm_domain,
             α′,
@@ -188,12 +197,13 @@ function bipermutedimsconjadd_pullback!(
         )
     else
         Δsrc_full = allocate_output(
-            bipermutedimsconjscale, isconj, Δdest, invperm_codomain, invperm_domain, α′
+            bipermutedimsconjscale, isconj, Δdest_out, invperm_codomain, invperm_domain,
+            α′
         )
         bipermutedimsconjscale!(
             Δsrc_full,
             isconj,
-            Δdest,
+            Δdest_out,
             invperm_codomain,
             invperm_domain,
             α′
@@ -201,10 +211,10 @@ function bipermutedimsconjadd_pullback!(
         Δsrc_full′ = eltype(Δsrc) <: Real ? real(Δsrc_full) : Δsrc_full
         add!(Δsrc, projectto!(similar(Δsrc), Δsrc_full′))
     end
-    Δα = scalar_cotangent(α, Δdest) do
+    Δα = scalar_cotangent(α, Δdest_out) do
         return bipermutedimsconj(isconj, src, perm_codomain, perm_domain)
     end
-    Δβ = scalar_cotangent(Returns(dest), β, Δdest)
-    scale!(Δdest, conj(β))
+    Δβ = scalar_cotangent(Returns(dest), β, Δdest_out)
+    Δdest_out === Δdest && scale!(Δdest, conj(β))
     return Δdest, Δsrc, Δα, Δβ
 end

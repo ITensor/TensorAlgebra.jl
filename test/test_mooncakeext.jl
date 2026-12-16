@@ -279,6 +279,22 @@ end
         )
         @test algorithm.count[] == 2
     end
+    # `test_rule` doesn't keep the destination and source sharing memory, so the in-place update is
+    # checked against its closed form.
+    @testset "bipermutedimsopadd! (in place)" begin
+        function f(x, w, α, β)
+            y = copy(x)
+            bipermutedimsopadd!(y, identity, y, (1,), (2,), α, β)
+            return real(sum(y .* w))
+        end
+        x = randn(rng, elt, 3, 3)
+        w = randn(rng, elt, 3, 3)
+        cache = Mooncake.prepare_gradient_cache(f, x, w, α, β)
+        _, (_, Δx, _, Δα, Δβ) = Mooncake.value_and_gradient!!(cache, f, x, w, α, β)
+        @test Δx ≈ conj((α + β) * w)
+        @test Δα ≈ conj(sum(x .* w))
+        @test Δβ ≈ conj(sum(x .* w))
+    end
     @testset "bipermutedimsopadd! (Diagonal source)" begin
         src = Diagonal(randn(rng, elt, 3))
         dest = randn(rng, elt, 3, 3)
