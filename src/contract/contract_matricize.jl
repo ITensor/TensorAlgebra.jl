@@ -119,6 +119,16 @@ function contractpermconjadd_layout!(
         isconj2::Bool, a2, perm2_codomain, perm2_domain,
         α, β; kwargs...
     )
+    # A conjugated complex `StridedView` is a different type, so that case takes the generic path.
+    if SV.isstrided(a_dest) && SV.isstrided(a1) && SV.isstrided(a2) &&
+            (!isconj1 || eltype(a1) <: Real) && (!isconj2 || eltype(a2) <: Real)
+        return contractadd_strided!(
+            a_dest, perm_dest_codomain, perm_dest_domain,
+            a1, perm1_codomain, perm1_domain,
+            a2, perm2_codomain, perm2_domain,
+            α, β; kwargs...
+        )
+    end
     a1_mat = matricizeconj(isconj1, a1, perm1_codomain, perm1_domain; kwargs...)
     a2_mat = matricizeconj(isconj2, a2, perm2_codomain, perm2_domain; kwargs...)
     # The matricizations are inferred as a `Union` of `Matrix`, `Transpose` and `Adjoint`, which
@@ -133,6 +143,50 @@ function contractpermconjadd_layout!(
         )
     end
     return a_dest
+end
+
+# The layout of strided arrays as `StridedView` matrices. Views and copies have the same type,
+# unlike the `Matrix`, `Transpose` and `Adjoint` of the generic path, so the matrix product
+# dispatches statically.
+function contractadd_strided!(
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        a1, perm1_codomain, perm1_domain,
+        a2, perm2_codomain, perm2_domain,
+        α, β; kwargs...
+    )
+    m1 = matricize_strided(a1, perm1_codomain, perm1_domain; kwargs...)
+    m2 = matricize_strided(a2, perm2_codomain, perm2_domain; kwargs...)
+    if isoutputview(matricizeconj, false, a_dest, perm_dest_codomain, perm_dest_domain)
+        m_dest = matricize_strided(a_dest, perm_dest_codomain, perm_dest_domain)
+        mul!(m_dest, m1, m2, α, β)
+    else
+        m = similar(
+            a_dest,
+            promote_type(eltype(m1), eltype(m2)),
+            (size(m1, 1), size(m2, 2))
+        )
+        mul!(SV.StridedView(m), m1, m2)
+        unmatricizeadd!(a_dest, m, perm_dest_codomain, perm_dest_domain, α, β; kwargs...)
+    end
+    return a_dest
+end
+
+# Built from the sizes and strides rather than with `sreshape`, which costs a noticeable part of a
+# small contraction. A view merges each group of dimensions, so the group's stride is that of its
+# first dimension of size other than 1.
+@inline function matricize_strided(a, perm_codomain, perm_domain; kwargs...)
+    isoutputview(matricizeconj, false, a, perm_codomain, perm_domain) ||
+        return SV.StridedView(
+        matricizeconjcopy(false, a, perm_codomain, perm_domain; kwargs...)
+    )
+    a_strided = SV.StridedView(a)
+    perms = (perm_codomain, perm_domain)
+    sizes = map(perm -> prod(i -> size(a_strided, i), perm; init = 1), perms)
+    strides = map(perms) do perm
+        i = findfirst(i -> size(a_strided, i) ≠ 1, perm)
+        return isnothing(i) ? 1 : stride(a_strided, perm[i])
+    end
+    return SV.unsafe_stridedview(a_strided, sizes, strides)
 end
 
 # `a_dest = β * a_dest + α * unmatricize(m1 * m2)`. The product is scattered into `a_dest` with `α`
