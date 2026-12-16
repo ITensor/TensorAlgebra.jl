@@ -244,3 +244,45 @@ end
         @test dest ≈ 2 * permutedims(expected, pc) + 3 * dest_init
     end
 end
+
+@testset "contraction output must not alias an input (arraytype=$arrayt)" for arrayt in
+    arraytypes
+
+    dev = adapt(arrayt)
+    rng = StableRNG(1234)
+    a = dev(randn(rng, 4, 4))
+    b = dev(randn(rng, 4, 4))
+    @test_throws ArgumentError TensorAlgebra.contract!(
+        a,
+        (:i, :k),
+        a,
+        (:i, :j),
+        b,
+        (:j, :k)
+    )
+    @test_throws ArgumentError TensorAlgebra.contract!(
+        b,
+        (:i, :k),
+        a,
+        (:i, :j),
+        b,
+        (:j, :k)
+    )
+    @test_throws ArgumentError TensorAlgebra.contract!(
+        a, (:i, :k), view(a, :, :), (:i, :j), b, (:j, :k)
+    )
+    @test_throws ArgumentError TensorAlgebra.contract!(
+        a, (:i, :k), TensorAlgebra.PermutedDimsArray(a, (2, 1)), (:i, :j), b, (:j, :k)
+    )
+    @test_throws ArgumentError TensorAlgebra.contract!(
+        a, (:i, :k), TensorAlgebra.conjed(a), (:i, :j), b, (:j, :k)
+    )
+    @test_throws ArgumentError contractpermopadd!(
+        MatricizeContract(), a, (1,), (2,), identity, a, (1,), (2,), identity, b, (1,),
+        (2,),
+        1, 0
+    )
+    dest = dev(zeros(4, 4))
+    TensorAlgebra.contract!(dest, (:i, :k), a, (:i, :j), b, (:j, :k))
+    @test dest ≈ a * b
+end

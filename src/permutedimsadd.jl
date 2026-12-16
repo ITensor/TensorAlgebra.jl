@@ -79,6 +79,9 @@ struct PermutedDimsArray{T, N, P} <: AbstractArray{T, N}
 end
 
 Base.parent(a::PermutedDimsArray) = a.parent
+function Base.dataids(a::PermutedDimsArray{<:Any, <:Any, <:AbstractArray})
+    return Base.dataids(parent(a))
+end
 
 function permuteddims(a::PermutedDimsArray, perm)
     return PermutedDimsArray(parent(a), map(i -> a.perm[i], Tuple(perm)))

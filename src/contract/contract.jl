@@ -472,7 +472,7 @@ end
     contract!(a_dest, labels_dest, a1, labels1, a2, labels2; alg = nothing) -> a_dest
 
 Overwrite `a_dest`, with dimensions labeled by `labels_dest`, with the contraction of `a1` and
-`a2` over their shared labels.
+`a2` over their shared labels. `a_dest` must not alias `a1` or `a2`.
 
 See also [`contract`](@ref) and [`contractadd!`](@ref).
 """
@@ -614,7 +614,8 @@ end
     contractadd!(a_dest, labels_dest, a1, labels1, a2, labels2, α, β; alg = nothing) -> a_dest
 
 `a_dest = β * a_dest + α * a1 * a2`, contracting over the labels shared by `a1` and `a2`,
-with `labels_dest` labeling the dimensions of `a_dest`.
+with `labels_dest` labeling the dimensions of `a_dest`. `a_dest` must not alias `a1` or
+`a2`.
 
 See also [`contract!`](@ref).
 """
@@ -637,7 +638,7 @@ end
 
 `a_dest = β * a_dest + α * a1 * a2`, contracting over the dimensions `perm1_domain` of `a1`
 and `perm2_codomain` of `a2`, with the dimensions of `a_dest` ordered by the destination
-permutations.
+permutations. `a_dest` must not alias `a1` or `a2`.
 
 See also [`contractperm!`](@ref).
 """
@@ -747,7 +748,8 @@ end
 
 `a_dest = β * a_dest + α * op1.(a1) * op2.(a2)`, contracting over the dimensions
 `perm1_domain` of `a1` and `perm2_codomain` of `a2`, with the dimensions of `a_dest` ordered
-by the destination permutations. Each `op` is `identity` or `conj`.
+by the destination permutations. Each `op` is `identity` or `conj`. `a_dest` must not alias
+`a1` or `a2`.
 
 Contraction backends overload the second form, which takes the [`ContractAlgorithm`](@ref)
 first.

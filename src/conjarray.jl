@@ -22,6 +22,7 @@ conjed(a::ConjArray) = parent(a)
 conjed(a::PermutedDimsArray) = PermutedDimsArray(conjed(parent(a)), a.perm)
 
 Base.parent(a::ConjArray) = a.parent
+Base.dataids(a::ConjArray{<:Any, <:Any, <:AbstractArray}) = Base.dataids(parent(a))
 
 Base.axes(a::ConjArray) = map(conj, axes(parent(a)))
 Base.size(a::ConjArray) = size(parent(a))

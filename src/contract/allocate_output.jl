@@ -29,6 +29,11 @@ end
     return nothing
 end
 
+# `Base.mightalias` is only defined for pairs of `AbstractArray`s. Other operands, like
+# `TensorMap`s, are left to the backend.
+mightalias(a, b) = false
+mightalias(a::AbstractArray, b::AbstractArray) = Base.mightalias(a, b)
+
 function check_input(
         ::typeof(contractpermconjadd!),
         a_dest, perm_dest_codomain, perm_dest_domain,
@@ -54,6 +59,8 @@ function check_input(
     axes(a_dest) == (axes_codomain..., conj.(axes_domain)...) || throw(
         DimensionMismatch("destination axes do not match the axes of the contraction")
     )
+    (mightalias(a_dest, a1) || mightalias(a_dest, a2)) &&
+        throw(ArgumentError("output tensor must not be aliased with input tensor"))
     return nothing
 end
 # Deprecated key, still called downstream.
