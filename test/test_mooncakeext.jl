@@ -204,18 +204,33 @@ end
             mode, is_primitive = true
         )
     end
-    @testset "bipermutedimsopadd! (lazy source)" begin
-        dest = randn(rng, elt, 4, 2, 3)
-        src = conjed(randn(rng, elt, 2, 3, 4))
-        Mooncake.TestUtils.test_rule(
-            rng, bipermutedimsopadd!, dest, identity, src, (3, 1), (2,), α, β;
-            mode, is_primitive = false
+    # `unsafe_perturb` for the wrappers the test can only perturb through their default
+    # constructor.
+    @testset "bipermutedimsopadd! (lazy source $(nameof(typeof(src))))" for src in (
+            conjed(randn(rng, elt, 2, 3, 4)),
+            TensorAlgebra.ConjBroadcasted(randn(rng, elt, 2, 3, 4)),
+            TensorAlgebra.PermutedDimsArray(randn(rng, elt, 3, 2, 4), (2, 1, 3)),
+            TensorAlgebra.PermutedDims(randn(rng, elt, 3, 2, 4), (2, 1, 3)),
+            Base.PermutedDimsArray(randn(rng, elt, 3, 2, 4), (2, 1, 3)),
         )
-        src = TensorAlgebra.PermutedDimsArray(randn(rng, elt, 3, 2, 4), (2, 1, 3))
-        # `unsafe_perturb`, since the test perturbs `src` through its default constructor.
+        dest = randn(rng, elt, 4, 2, 3)
         Mooncake.TestUtils.test_rule(
-            rng, bipermutedimsopadd!, dest, identity, src, (3, 1), (2,), α, β;
-            mode, is_primitive = false, unsafe_perturb = true
+            rng, bipermutedimsopadd!, dest, conj, src, (3, 1), (2,), α, β;
+            mode, is_primitive = true, unsafe_perturb = true
+        )
+    end
+    @testset "contractpermopadd! (lazy operands $(nameof(typeof(a1))))" for (a1, a2) in (
+            (conjed(randn(rng, elt, 2, 3, 4)), conjed(randn(rng, elt, 4, 5, 3, 2))),
+            (
+                TensorAlgebra.PermutedDimsArray(randn(rng, elt, 3, 2, 4), (2, 1, 3)),
+                Base.PermutedDimsArray(randn(rng, elt, 5, 4, 2, 3), (2, 1, 4, 3)),
+            ),
+        )
+        a_dest = randn(rng, elt, 2, 5, 2)
+        Mooncake.TestUtils.test_rule(
+            rng, contractpermopadd!, MatricizeContract(), a_dest, (2, 3), (1,),
+            conj, a1, (1,), (3, 2), identity, a2, (1, 3), (4, 2), α, β;
+            mode, is_primitive = true, unsafe_perturb = true
         )
     end
     @testset "bipermutedimsopadd! (Diagonal source)" begin

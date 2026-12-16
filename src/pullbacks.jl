@@ -6,7 +6,11 @@
 # overwrites `Δa_dest` with the cotangent of the original `a_dest`, and returns the cotangents of
 # `α` and `β` (`nothing` for integers and `Bool`s, which are not differentiable).
 
-function scalar_cotangent(x::Number, Δx::Number)
+# The cotangent of the coefficient `x` of the term `f()` in a sum whose cotangent is `Δa`. `f` defers
+# forming the term until it is known to be needed.
+scalar_cotangent(f, x::Union{Integer, Complex{<:Integer}}, Δa) = nothing
+function scalar_cotangent(f, x::Number, Δa)
+    Δx = LinearAlgebra.dot(f(), Δa)
     return x isa Real ? oftype(x, real(Δx)) : oftype(x, Δx)
 end
 
@@ -31,21 +35,14 @@ function contractpermopadd_pullback!(
         op2, a2, perm2_codomain, perm2_domain,
         α
     )
-    Δα = if α isa Union{Integer, Complex{<:Integer}}
-        nothing
-    else
-        a_dest_α = contractpermopalign(
+    Δα = scalar_cotangent(α, Δa_dest) do
+        return contractpermopalign(
             perm_dest_codomain, perm_dest_domain,
             op1, a1, perm1_codomain, perm1_domain,
             op2, a2, perm2_codomain, perm2_domain
         )
-        scalar_cotangent(α, LinearAlgebra.dot(a_dest_α, Δa_dest))
     end
-    Δβ = if β isa Union{Integer, Complex{<:Integer}}
-        nothing
-    else
-        scalar_cotangent(β, LinearAlgebra.dot(a_dest, Δa_dest))
-    end
+    Δβ = scalar_cotangent(Returns(a_dest), β, Δa_dest)
     scale!(Δa_dest, conj(β))
     return Δa_dest, Δa1, Δa2, Δα, Δβ
 end
@@ -101,15 +98,27 @@ function contractpermopadd_pullback_a2!(
     )
 end
 
-# `Δa += α * op1.(a1) * op2.(a2)`. When `Δa` is not the type of array the contraction produces,
-# it spans a restricted space (for example a `Diagonal`, or a real input of a complex
-# contraction), so the full contraction is projected onto that space before accumulating.
+# Whether the cotangent `Δa` spans a restricted space that can't hold a general result of the
+# operation accumulated into it, such as a `Diagonal`. The pullbacks then form the full result and
+# project it onto `Δa` with `projectto!`. Packages overload it for their restricted array types.
+isrestrictedcotangent(Δa) = false
+
+# `Δa += α * op1.(a1) * op2.(a2)`. A real `Δa` of a complex contraction takes the real part.
 function contractpermopadd_cotangent!(
         Δa, perm_codomain, perm_domain,
         op1, a1, perm1_codomain, perm1_domain,
         op2, a2, perm2_codomain, perm2_domain,
         α::Number
     )
+    T = promote_type(typeof(α), eltype(a1), eltype(a2))
+    if !(eltype(Δa) <: Real && T <: Complex || isrestrictedcotangent(Δa))
+        return contractpermopadd!(
+            Δa, perm_codomain, perm_domain,
+            op1, a1, perm1_codomain, perm1_domain,
+            op2, a2, perm2_codomain, perm2_domain,
+            α, true
+        )
+    end
     Δa_full = allocate_output(
         contractpermopscalealign,
         perm_codomain, perm_domain,
@@ -117,23 +126,14 @@ function contractpermopadd_cotangent!(
         op2, a2, perm2_codomain, perm2_domain,
         α
     )
-    if Δa_full isa typeof(Δa)
-        contractpermopadd!(
-            Δa, perm_codomain, perm_domain,
-            op1, a1, perm1_codomain, perm1_domain,
-            op2, a2, perm2_codomain, perm2_domain,
-            α, true
-        )
-    else
-        contractpermopscale!(
-            Δa_full, perm_codomain, perm_domain,
-            op1, a1, perm1_codomain, perm1_domain,
-            op2, a2, perm2_codomain, perm2_domain,
-            α
-        )
-        Δa_full′ = eltype(Δa) <: Real ? real(Δa_full) : Δa_full
-        add!(Δa, projectto!(similar(Δa), Δa_full′))
-    end
+    contractpermopscale!(
+        Δa_full, perm_codomain, perm_domain,
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain,
+        α
+    )
+    Δa_full′ = eltype(Δa) <: Real ? real(Δa_full) : Δa_full
+    add!(Δa, projectto!(similar(Δa), Δa_full′))
     return Δa
 end
 
@@ -146,28 +146,21 @@ function bipermutedimsopadd_pullback!(
         Val(length(perm_codomain))
     )
     α′ = isconj ? α : conj(α)
-    # Project onto the space of `Δsrc` when it is restricted, as in `contractpermopadd_cotangent!`.
-    Δsrc_full = allocate_output(
-        bipermutedimsconjscale, isconj, Δdest, invperm_codomain, invperm_domain, α′
-    )
-    if Δsrc_full isa typeof(Δsrc)
+    T = promote_type(typeof(α′), eltype(Δdest))
+    if !(eltype(Δsrc) <: Real && T <: Complex || isrestrictedcotangent(Δsrc))
         bipermutedimsopadd!(Δsrc, op, Δdest, invperm_codomain, invperm_domain, α′, true)
     else
+        Δsrc_full = allocate_output(
+            bipermutedimsconjscale, isconj, Δdest, invperm_codomain, invperm_domain, α′
+        )
         bipermutedimsopscale!(Δsrc_full, op, Δdest, invperm_codomain, invperm_domain, α′)
         Δsrc_full′ = eltype(Δsrc) <: Real ? real(Δsrc_full) : Δsrc_full
         add!(Δsrc, projectto!(similar(Δsrc), Δsrc_full′))
     end
-    Δα = if α isa Union{Integer, Complex{<:Integer}}
-        nothing
-    else
-        dest_α = bipermutedimsop(op, src, perm_codomain, perm_domain)
-        scalar_cotangent(α, LinearAlgebra.dot(dest_α, Δdest))
+    Δα = scalar_cotangent(α, Δdest) do
+        return bipermutedimsop(op, src, perm_codomain, perm_domain)
     end
-    Δβ = if β isa Union{Integer, Complex{<:Integer}}
-        nothing
-    else
-        scalar_cotangent(β, LinearAlgebra.dot(dest, Δdest))
-    end
+    Δβ = scalar_cotangent(Returns(dest), β, Δdest)
     scale!(Δdest, conj(β))
     return Δdest, Δsrc, Δα, Δβ
 end

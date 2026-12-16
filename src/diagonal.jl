@@ -21,6 +21,7 @@ function projectto!(dest::Diagonal, src)
     copyto!(dest.diag, diag(reshape(src, size(dest))))
     return dest
 end
+isrestrictedcotangent(::Diagonal) = true
 
 # Permuting the two axes of a square `Diagonal` (identity or transpose) leaves it
 # unchanged, so the lazy permutation is the matrix itself.

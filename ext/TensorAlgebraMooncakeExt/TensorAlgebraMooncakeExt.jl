@@ -1,14 +1,15 @@
 module TensorAlgebraMooncakeExt
 
-using Mooncake: Mooncake, @zero_derivative, CoDual, DefaultCtx, NoRData, ReverseMode,
-    arrayify, primal, zero_fcodual
-using TensorAlgebra: BiTuple, ConjArray, ContractAlgorithm, LinearBroadcasted, PermutedDims,
-    PermutedDimsArray, allocate_output, biperm, bipermutedimsconjadd!, bipermutedimsopadd!,
-    bipermutedimsopadd_pullback!, check_input, conjop, contract, contract!, contract_labels,
-    contractpermalign, contractpermconjadd!, contractpermconjscalealign, contractpermopadd!,
-    contractpermopadd_pullback!, contractpermopalign, contractpermopscalealign,
-    decode_contraction_labels, default_algorithm, dot, encode_contraction_labels,
-    labels_to_biperms, labels_to_perm, select_algorithm
+using Mooncake: Mooncake, @is_primitive, @zero_derivative, CoDual, DefaultCtx, NoRData,
+    ReverseMode, arrayify, primal, tangent, zero_fcodual
+using TensorAlgebra: BiTuple, ConjArray, ConjBroadcasted, ContractAlgorithm, PermutedDims,
+    PermutedDimsArray, _compose_op, _unwrap_permconj, allocate_output, bipartition, biperm,
+    bipermutedimsconjadd!, bipermutedimsopadd!, bipermutedimsopadd_pullback!, check_input,
+    conjop, contract, contract!, contract_labels, contractpermalign, contractpermconjadd!,
+    contractpermconjscalealign, contractpermopadd!, contractpermopadd_pullback!,
+    contractpermopalign, contractpermopscalealign, decode_contraction_labels,
+    default_algorithm, dot, encode_contraction_labels, labels_to_biperms, labels_to_perm,
+    select_algorithm
 
 Mooncake.tangent_type(::Type{<:BiTuple}) = Mooncake.NoTangent
 Mooncake.tangent_type(::Type{<:ContractAlgorithm}) = Mooncake.NoTangent
@@ -73,36 +74,33 @@ Mooncake.tangent_type(::Type{<:ContractAlgorithm}) = Mooncake.NoTangent
 
 const ConjOp = Union{typeof(identity), typeof(conj)}
 
-# Lazy wrappers that the methods of `contractpermopadd!` and `bipermutedimsopadd!` unwrap before
-# calling the generic implementation. They are left out of the rules below, so Mooncake steps
-# through the unwrapping and reaches the rule with the parent array.
-const LazyArray = Union{
-    ConjArray, PermutedDimsArray, PermutedDims, Base.PermutedDimsArray,
-    LinearBroadcasted,
-}
-
-# `@is_primitive` can't express the `LazyArray` exclusion, so the methods it would define are
-# written out. The `Bool` forms get rules too, since an array type can implement and be reached
-# through either form.
+# The `Bool` forms get rules too, since an array type can implement and be reached through either
+# form.
 for (f, Op) in ((:contractpermopadd!, :ConjOp), (:contractpermconjadd!, :Bool))
-    @eval function Mooncake._is_primitive(
-            ::Type{DefaultCtx}, ::Type{<:ReverseMode},
-            sig::Type{
-                <:Tuple{
-                    typeof($f), ContractAlgorithm, Any, Any, Any,
-                    $Op, Any, Any, Any, $Op, Any, Any, Any, Number, Number,
-                },
-            }
-        )
-        return !(fieldtype(sig, 7) <: LazyArray || fieldtype(sig, 11) <: LazyArray)
-    end
+    @eval @is_primitive DefaultCtx ReverseMode Tuple{
+        typeof($f), ContractAlgorithm, Any, Any, Any,
+        $Op, Any, Any, Any, $Op, Any, Any, Any, Number, Number,
+    }
 end
 for (f, Op) in ((:bipermutedimsopadd!, :ConjOp), (:bipermutedimsconjadd!, :Bool))
-    @eval function Mooncake._is_primitive(
-            ::Type{DefaultCtx}, ::Type{<:ReverseMode},
-            sig::Type{<:Tuple{typeof($f), Any, $Op, Any, Any, Any, Number, Number}}
-        )
-        return !(fieldtype(sig, 4) <: LazyArray)
+    @eval @is_primitive DefaultCtx ReverseMode Tuple{
+        typeof($f), Any, $Op, Any, Any, Any, Number, Number,
+    }
+end
+
+# `_unwrap_permconj` folds lazy conjugates and permutations of an input into its `op` and
+# permutation. The rules unwrap the tangent alongside, which every wrapper keeps in the `parent`
+# field, so the pullbacks see the parent array.
+function unwrap_permconj(op, a::CoDual, perm_codomain, perm_domain)
+    isconj, _, perm = _unwrap_permconj(op, primal(a), (perm_codomain..., perm_domain...))
+    return conjop(isconj),
+        unwrap_codual(a),
+        bipartition(perm, Val(length(perm_codomain)))...
+end
+unwrap_codual(a::CoDual) = a
+for W in (:ConjArray, :PermutedDimsArray, :PermutedDims, :(Base.PermutedDimsArray))
+    @eval function unwrap_codual(a::CoDual{<:$W})
+        return unwrap_codual(CoDual(parent(primal(a)), tangent(a).data.parent))
     end
 end
 
@@ -114,9 +112,13 @@ function Mooncake.rrule!!(
     algorithm, a_dest, perm_dest_codomain, perm_dest_domain,
         op1, a1, perm1_codomain, perm1_domain,
         op2, a2, perm2_codomain, perm2_domain, α, β = map(primal, args)
+    op1′, a1′, perm1_codomain′, perm1_domain′ =
+        unwrap_permconj(op1, args[6], perm1_codomain, perm1_domain)
+    op2′, a2′, perm2_codomain′, perm2_domain′ =
+        unwrap_permconj(op2, args[10], perm2_codomain, perm2_domain)
     _, Δa_dest = arrayify(args[2])
-    _, Δa1 = arrayify(args[6])
-    _, Δa2 = arrayify(args[10])
+    _, Δa1 = arrayify(a1′)
+    _, Δa2 = arrayify(a2′)
     a_dest_copy = copy(a_dest)
     contractpermopadd!(
         algorithm, a_dest, perm_dest_codomain, perm_dest_domain,
@@ -127,8 +129,8 @@ function Mooncake.rrule!!(
         copy!(a_dest, a_dest_copy)
         _, _, _, Δα, Δβ = contractpermopadd_pullback!(
             Δa_dest, Δa1, Δa2, a_dest, perm_dest_codomain, perm_dest_domain,
-            op1, a1, perm1_codomain, perm1_domain,
-            op2, a2, perm2_codomain, perm2_domain, α, β
+            op1′, primal(a1′), perm1_codomain′, perm1_domain′,
+            op2′, primal(a2′), perm2_codomain′, perm2_domain′, α, β
         )
         return (
             ntuple(Returns(NoRData()), 13)...,
@@ -140,14 +142,16 @@ end
 
 function Mooncake.rrule!!(::CoDual{typeof(bipermutedimsopadd!)}, args::Vararg{CoDual, 7})
     dest, op, src, perm_codomain, perm_domain, α, β = map(primal, args)
+    op′, src′, perm_codomain′, perm_domain′ =
+        unwrap_permconj(op, args[3], perm_codomain, perm_domain)
     _, Δdest = arrayify(args[1])
-    _, Δsrc = arrayify(args[3])
+    _, Δsrc = arrayify(src′)
     dest_copy = copy(dest)
     bipermutedimsopadd!(dest, op, src, perm_codomain, perm_domain, α, β)
     function bipermutedimsopadd!_pullback(::NoRData)
         copy!(dest, dest_copy)
         _, _, Δα, Δβ = bipermutedimsopadd_pullback!(
-            Δdest, Δsrc, dest, op, src, perm_codomain, perm_domain, α, β
+            Δdest, Δsrc, dest, op′, primal(src′), perm_codomain′, perm_domain′, α, β
         )
         return (
             ntuple(Returns(NoRData()), 6)...,
@@ -155,6 +159,15 @@ function Mooncake.rrule!!(::CoDual{typeof(bipermutedimsopadd!)}, args::Vararg{Co
         )
     end
     return args[1], bipermutedimsopadd!_pullback
+end
+function Mooncake.rrule!!(
+        f::CoDual{typeof(bipermutedimsopadd!)}, dest::CoDual, op::CoDual,
+        src::CoDual{<:ConjBroadcasted}, args::Vararg{CoDual, 4}
+    )
+    return Mooncake.rrule!!(
+        f, dest, zero_fcodual(_compose_op(primal(op), conj)),
+        CoDual(parent(primal(src)), tangent(src).data.parent), args...
+    )
 end
 
 # The `Bool` forms forward to the rules of the `op` forms, whose arguments line up one to one.
