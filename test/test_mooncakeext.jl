@@ -17,9 +17,21 @@ using Test: @test, @testset
 struct CountingContract <: ContractAlgorithm
     count::Base.RefValue{Int}
 end
-function TensorAlgebra.contractpermopadd!(algorithm::CountingContract, args...)
+function TensorAlgebra.contractpermopadd!(
+        algorithm::CountingContract,
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain,
+        α::Number, β::Number
+    )
     algorithm.count[] += 1
-    return contractpermopadd!(MatricizeContract(), args...)
+    return contractpermopadd!(
+        MatricizeContract(),
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        op1, a1, perm1_codomain, perm1_domain,
+        op2, a2, perm2_codomain, perm2_domain,
+        α, β
+    )
 end
 
 @testset "MooncakeExt" begin
