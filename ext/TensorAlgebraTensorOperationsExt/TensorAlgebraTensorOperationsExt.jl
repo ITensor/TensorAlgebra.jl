@@ -20,14 +20,22 @@ end
 # ----------
 
 # TensorOperations' buffer allocator provides the storage of dense temporaries. Its buffer holds
-# raw bytes, so only `Array`s of bits types are served from it.
+# raw bytes, so only arrays of bits types are served from it.
 function TA.similar_map(
-        allocator::TO.BufferAllocator, prototype::Array, ::Type{T},
+        allocator::TO.BufferAllocator, prototype::DenseArray, ::Type{T},
         axes_codomain::Tuple{Vararg{Base.OneTo}}, axes_domain::Tuple{Vararg{Base.OneTo}}
     ) where {T}
     isbitstype(T) || return TA.similar_map(prototype, T, axes_codomain, axes_domain)
     dims = (map(length, axes_codomain)..., map(length, axes_domain)...)
-    return TO.tensoralloc(Array{T, length(dims)}, dims, Val(true), allocator)
+    A = Base.promote_op(similar, typeof(prototype), Type{T}, typeof(dims))
+    # `tensoralloc` falls back to a fresh allocation when the buffer's storage can't back `A`,
+    # such as a CPU buffer with a GPU prototype, which would ignore the allocator silently.
+    isnothing(TO.buffer_arraytype(A, allocator)) && throw(
+        ArgumentError(
+            "`$(typeof(allocator))` is not supported as an allocator for `$(typeof(prototype))`."
+        )
+    )
+    return TO.tensoralloc(A, dims, Val(true), allocator)
 end
 function TA.allocator_checkpoint!(allocator::TO.BufferAllocator)
     return TO.allocator_checkpoint!(allocator)

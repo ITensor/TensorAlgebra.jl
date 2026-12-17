@@ -134,6 +134,43 @@ end
     end
 end
 
+# A `BufferAllocator` backed by the storage of each array type, and one backed by storage of a
+# different kind.
+buffer_allocator(::Type{Array}) = TO.BufferAllocator()
+buffer_allocator(::Type{JLArray}) = TO.JLBufferAllocator()
+@isdefined(CuArray) && (buffer_allocator(::Type{CuArray}) = TO.CUDABufferAllocator())
+other_buffer_allocator(::Type{Array}) = TO.JLBufferAllocator()
+other_buffer_allocator(::Type) = TO.BufferAllocator()
+
+@testset "BufferAllocator storage (arraytype=$arrayt)" for arrayt in arraytypes
+    dev = adapt(arrayt)
+    a = dev(randn(3, 4, 5))
+    b = dev(randn(4, 6, 5))
+    c_ref, _ = contract(a, (:i, :j, :k), b, (:j, :l, :k))
+
+    buffer = buffer_allocator(arrayt)
+    m = similar_map(buffer, a, Float64, (Base.OneTo(3),), (Base.OneTo(20),))
+    @test m isa arrayt{Float64, 2}
+    @test size(m) == (3, 20)
+    @test buffer.offset > 0
+
+    buffer = buffer_allocator(arrayt)
+    c, _ = contract(a, (:i, :j, :k), b, (:j, :l, :k); allocator = buffer)
+    @test c isa arrayt{Float64, 2}
+    @test c ≈ c_ref
+    @test buffer.offset == 0
+    # `max_offset` records what the temporaries took from the buffer.
+    @test buffer.max_offset > 0
+
+    # A buffer whose storage can't back this array type is an error, not ignored.
+    @test_throws ArgumentError similar_map(
+        other_buffer_allocator(arrayt), a, Float64, (Base.OneTo(3),), (Base.OneTo(20),)
+    )
+    @test_throws ArgumentError contract(
+        a, (:i, :j, :k), b, (:j, :l, :k); allocator = other_buffer_allocator(arrayt)
+    )
+end
+
 @testset "TensorOperations allocators" begin
     a = randn(3, 4, 5)
     b = randn(4, 6, 5)
