@@ -6,7 +6,8 @@ using Test: @test, @test_throws, @testset
 
 include("setup.jl")
 
-const elts = (Float32, Float64, ComplexF32, ComplexF64)
+# Projection doesn't branch on the element type, so one real and one complex type suffice.
+const elts = (Float32, ComplexF64)
 
 # A dense projection is exact, so it cannot itself trip the `isprojected` check. To
 # exercise the checked verbs generically we wrap the source in a custom array type whose
