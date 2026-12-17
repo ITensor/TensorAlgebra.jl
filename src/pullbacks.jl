@@ -3,12 +3,15 @@
 # implements them. The formulas follow TensorOperations.jl's `tensorcontract_pullback!` and
 # `tensoradd_pullback!`.
 
-# The cotangent of the coefficient `x` of the term `f()` in a sum whose cotangent is `Δa`. `f` defers
-# forming the term until it is known to be needed.
-scalar_cotangent(f, x::Union{Integer, Complex{<:Integer}}, Δa) = nothing
-function scalar_cotangent(f, x::Number, Δa)
-    Δx = LinearAlgebra.dot(f(), Δa)
-    return x isa Real ? oftype(x, real(Δx)) : oftype(x, Δx)
+# The cotangent of the coefficient `x` of the term `f()` in a sum whose cotangent is `Δa`, or
+# `nothing` for a coefficient that isn't a floating-point number, such as an integer, `Bool`,
+# rational or irrational. `f` defers forming the term until it is known to be needed.
+scalar_cotangent(f, x::Number, Δa) = nothing
+function scalar_cotangent(f, x::AbstractFloat, Δa)
+    return oftype(x, real(LinearAlgebra.dot(f(), Δa)))
+end
+function scalar_cotangent(f, x::Complex{<:AbstractFloat}, Δa)
+    return oftype(x, LinearAlgebra.dot(f(), Δa))
 end
 
 """
@@ -25,8 +28,8 @@ contractions that use `algorithm`.
 
 On entry `Δa_dest` holds the cotangent of the output, and it is overwritten with the cotangent of
 the original `a_dest`. The cotangents of `a1` and `a2` are accumulated into `Δa1` and `Δa2`. `Δα`
-and `Δβ` are the cotangents of `α` and `β`, or `nothing` for an integer or `Bool` coefficient,
-which is not differentiable.
+and `Δβ` are the cotangents of `α` and `β`, or `nothing` for a coefficient that isn't a
+floating-point number, such as an integer, `Bool` or rational, which is not differentiated.
 
 Packages overload it for array types whose cotangents need more than the generic contractions,
 for example to apply fermionic signs.
@@ -134,22 +137,27 @@ function contractpermconjadd_cotangent!(
             α, true
         )
     end
-    Δa_full = allocate_output(
-        contractpermopscalealign,
-        perm_codomain, perm_domain,
-        conjop(isconj1), a1, perm1_codomain, perm1_domain,
-        conjop(isconj2), a2, perm2_codomain, perm2_domain,
-        α
-    )
+    Δa_full = similar_full_cotangent(Δa, T)
     contractpermconjadd!(
         algorithm, Δa_full, perm_codomain, perm_domain,
         isconj1, a1, perm1_codomain, perm1_domain,
         isconj2, a2, perm2_codomain, perm2_domain,
         α, false
     )
+    return add_full_cotangent!(Δa, Δa_full)
+end
+
+# A cotangent shaped like `Δa`, including its codomain and domain split, with element type `T`
+# and without the restriction of `Δa`'s type, such as a dense array for a `Diagonal`.
+function similar_full_cotangent(Δa, ::Type{T}) where {T}
+    axes_codomain, axes_domain = bipartition(axes(Δa), Val(ndims_codomain(Δa)))
+    return similar_map(Δa, T, axes_codomain, conj.(axes_domain))
+end
+# `Δa += Δa_full`, taking the real part for a real `Δa` and projecting onto a restricted `Δa`.
+function add_full_cotangent!(Δa, Δa_full)
     Δa_full′ = eltype(Δa) <: Real ? real(Δa_full) : Δa_full
-    add!(Δa, projectto!(similar(Δa), Δa_full′))
-    return Δa
+    isrestrictedcotangent(Δa) || return add!(Δa, Δa_full′)
+    return add!(Δa, projectto!(similar(Δa), Δa_full′))
 end
 
 """
@@ -162,8 +170,8 @@ before the call overwrote it.
 
 On entry `Δdest` holds the cotangent of the output, and it is overwritten with the cotangent of
 the original `dest`. The cotangent of `src` is accumulated into `Δsrc`. `Δα` and `Δβ` are the
-cotangents of `α` and `β`, or `nothing` for an integer or `Bool` coefficient, which is not
-differentiable.
+cotangents of `α` and `β`, or `nothing` for a coefficient that isn't a floating-point number,
+such as an integer, `Bool` or rational, which is not differentiated.
 
 See also [`contractpermconjadd_pullback!`](@ref).
 """
@@ -194,10 +202,7 @@ function bipermutedimsconjadd_pullback!(
             true
         )
     else
-        Δsrc_full = allocate_output(
-            bipermutedimsconjscale, isconj, Δdest_out, invperm_codomain, invperm_domain,
-            α′
-        )
+        Δsrc_full = similar_full_cotangent(Δsrc, T)
         bipermutedimsconjscale!(
             Δsrc_full,
             isconj,
@@ -206,8 +211,7 @@ function bipermutedimsconjadd_pullback!(
             invperm_domain,
             α′
         )
-        Δsrc_full′ = eltype(Δsrc) <: Real ? real(Δsrc_full) : Δsrc_full
-        add!(Δsrc, projectto!(similar(Δsrc), Δsrc_full′))
+        add_full_cotangent!(Δsrc, Δsrc_full)
     end
     Δα = scalar_cotangent(α, Δdest_out) do
         return bipermutedimsconj(isconj, src, perm_codomain, perm_domain)

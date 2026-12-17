@@ -125,6 +125,13 @@ function TensorAlgebra.projectto!(dest::AbstractTensorMap, src::AbstractArray)
     return project_symmetric!(dest, reshape(src, TensorAlgebra.size(dest)))
 end
 
+# Keep the diagonal of each block of `src`, dropping the off-diagonal entries a
+# `DiagonalTensorMap` can't hold.
+function TensorAlgebra.projectto!(dest::DiagonalTensorMap, src::AbstractTensorMap)
+    return copy!(dest, DiagonalTensorMap(src))
+end
+TensorAlgebra.isrestrictedcotangent(::DiagonalTensorMap) = true
+
 # A `TensorMap` carries its own split, so `unproject` is `convert(Array, t)`, only checking the
 # caller's split matches the map's codomain rank.
 function TensorAlgebra.unproject(t::AbstractTensorMap, ::Val{K}) where {K}
@@ -299,7 +306,20 @@ function TensorAlgebra.contractpermconjadd_pullback!(
         isconj2::Bool, a2::AbstractTensorMap, perm2_codomain, perm2_domain,
         α::Number, β::Number
     )
-    # Taken from the untwisted factors, before the generic pullback overwrites `Δa_dest`.
+    a1′ = cotangent_twisted(isconj1, a1, perm1_domain, perm1_codomain)
+    a2′ = cotangent_twisted(isconj2, a2, perm2_codomain, perm2_domain)
+    TensorAlgebra.contractpermconjadd_pullback_a1!(
+        algorithm, Δa1, Δa_dest, a_dest, perm_dest_codomain, perm_dest_domain,
+        isconj1, a1′, perm1_codomain, perm1_domain,
+        isconj2, a2′, perm2_codomain, perm2_domain,
+        α
+    )
+    TensorAlgebra.contractpermconjadd_pullback_a2!(
+        algorithm, Δa2, Δa_dest, a_dest, perm_dest_codomain, perm_dest_domain,
+        isconj1, a1′, perm1_codomain, perm1_domain,
+        isconj2, a2′, perm2_codomain, perm2_domain,
+        α
+    )
     Δα = TensorAlgebra.scalar_cotangent(α, Δa_dest) do
         return TensorAlgebra.contractpermconjalign(
             perm_dest_codomain, perm_dest_domain,
@@ -307,14 +327,8 @@ function TensorAlgebra.contractpermconjadd_pullback!(
             isconj2, a2, perm2_codomain, perm2_domain
         )
     end
-    a1′ = cotangent_twisted(isconj1, a1, perm1_domain, perm1_codomain)
-    a2′ = cotangent_twisted(isconj2, a2, perm2_codomain, perm2_domain)
-    _, _, _, _, Δβ = @invoke TensorAlgebra.contractpermconjadd_pullback!(
-        algorithm::TensorAlgebra.ContractAlgorithm, Δa_dest, Δa1, Δa2, a_dest::Any,
-        perm_dest_codomain, perm_dest_domain,
-        isconj1::Bool, a1′::Any, perm1_codomain, perm1_domain,
-        isconj2::Bool, a2′::Any, perm2_codomain, perm2_domain, α::Number, β::Number
-    )
+    Δβ = TensorAlgebra.scalar_cotangent(Returns(a_dest), β, Δa_dest)
+    TensorAlgebra.scale!(Δa_dest, conj(β))
     return Δa_dest, Δa1, Δa2, Δα, Δβ
 end
 

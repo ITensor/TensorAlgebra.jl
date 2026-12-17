@@ -1,4 +1,4 @@
-using LinearAlgebra: Diagonal, diag
+using LinearAlgebra: Diagonal, UpperTriangular, diag
 using Mooncake: Mooncake
 using Random: Random
 using StableRNGs: StableRNG
@@ -9,7 +9,7 @@ using TensorAlgebra: TensorAlgebra, BiTuple, ContractAlgorithm, DefaultContractA
     contractpermconjadd!, contractpermconjadd_pullback!, contractpermopadd!,
     contractpermopalign, default_algorithm, eigh_full, labels_to_biperms, left_polar,
     qr_compact, select_algorithm, svd_compact
-using TensorKit: FermionParity, Vect, ←, ⊗
+using TensorKit: DiagonalTensorMap, FermionParity, Vect, ℂ, ←, ⊗
 using TensorOperations: TensorOperations
 using Test: @test, @testset
 
@@ -173,6 +173,16 @@ end
             mode, is_primitive = true
         )
     end
+    @testset "contractpermopadd! (rational α)" begin
+        a1 = randn(rng, elt, 2, 3)
+        a2 = randn(rng, elt, 3, 2)
+        a_dest = randn(rng, elt, 2, 2)
+        Mooncake.TestUtils.test_rule(
+            rng, contractpermopadd!, MatricizeContract(), a_dest, (1,), (2,),
+            identity, a1, (1,), (2,), identity, a2, (1,), (2,), 1 // 2, β;
+            mode, is_primitive = true
+        )
+    end
     @testset "bipermutedimsopadd!" begin
         src = randn(rng, elt, 2, 3, 4, 5)
         dest = randn(rng, elt, 4, 2, 5, 3)
@@ -276,6 +286,16 @@ end
         s = Diagonal(randn(rng, elt, 2))
         Mooncake.TestUtils.test_rule(
             rng, contract, u, (:i, :u), s, (:u, :v); mode, is_primitive = false
+        )
+    end
+    # The rules don't apply to these operands, so Mooncake differentiates through the contraction.
+    @testset "contract with $(nameof(typeof(a1)))" for a1 in (
+            rand(rng, 1:3, 2, 3), UpperTriangular(randn(rng, elt, 3, 3)),
+        )
+        a2 = randn(rng, elt, 3, 2)
+        Mooncake.TestUtils.test_rule(
+            rng, contractalign, (:i, :k), a1, (:i, :j), a2, (:j, :k);
+            mode, is_primitive = false
         )
     end
     @testset "dot (labels=$(typeof(labels_a)))" for (labels_a, labels_b) in (
@@ -399,9 +419,33 @@ end
         )
         Mooncake.TestUtils.test_rule(rng, f, a1, a2; mode, is_primitive = false)
     end
+    @testset "contract (real and complex)" begin
+        a1_real = randn(rng, real(elt), V ⊗ V' ← V ⊗ V')
+        a2 = randn(rng, elt, V ⊗ V ← V ⊗ V)
+        f(a1, a2) = contractalign((:i, :l), a1, (:i, :j, :k, :m), a2, (:j, :k, :l, :m))
+        Mooncake.TestUtils.test_rule(rng, f, a1_real, a2; mode, is_primitive = false)
+    end
     @testset "bipermutedims" begin
         Mooncake.TestUtils.test_rule(
             rng, bipermutedims, a1, (3, 1), (4, 2); mode, is_primitive = false
         )
     end
+    @testset "bipermutedimsopadd! (real source)" begin
+        src = randn(rng, real(elt), V ⊗ V' ← V ⊗ V')
+        dest = randn(rng, elt, V' ⊗ V ← V' ⊗ V)
+        Mooncake.TestUtils.test_rule(
+            rng, bipermutedimsopadd!, dest, identity, src, (3, 1), (4, 2), elt(0.7), true;
+            mode, is_primitive = true
+        )
+    end
+end
+
+@testset "Mooncake rules with a DiagonalTensorMap" begin
+    rng = StableRNG(123)
+    u = randn(rng, Float64, ℂ^2 ⊗ ℂ^2 ← ℂ^2)
+    s = DiagonalTensorMap(randn(rng, Float64, 2), ℂ^2)
+    f(u, s) = contractalign((:i, :j, :v), u, (:i, :j, :u), s, (:u, :v))
+    Mooncake.TestUtils.test_rule(
+        rng, f, u, s; mode = Mooncake.ReverseMode, is_primitive = false
+    )
 end

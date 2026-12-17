@@ -1,7 +1,8 @@
 module TensorAlgebraMooncakeExt
 
-using Mooncake: Mooncake, @is_primitive, @zero_derivative, CoDual, DefaultCtx, NoRData,
-    ReverseMode, arrayify, primal, tangent, zero_fcodual
+using LinearAlgebra: Diagonal
+using Mooncake: Mooncake, @zero_derivative, CoDual, DefaultCtx, NoRData, ReverseMode,
+    arrayify, primal, tangent, zero_fcodual
 using TensorAlgebra: BiTuple, ConjArray, ConjBroadcasted, ContractAlgorithm, PermutedDims,
     PermutedDimsArray, _compose_op, _unwrap_permconj, allocate_output, bipartition, biperm,
     bipermutedimsconjadd!, bipermutedimsconjadd_pullback!, bipermutedimsopadd!, check_input,
@@ -72,18 +73,49 @@ Mooncake.tangent_type(::Type{<:ContractAlgorithm}) = Mooncake.NoTangent
 @zero_derivative DefaultCtx Tuple{typeof(default_algorithm), Any, Any}
 @zero_derivative DefaultCtx Tuple{typeof(select_algorithm), Any, Any, Any}
 
+# The rules take the cotangents of the arrays through `arrayify`, so they only apply to arrays that
+# are their own tangent type (or a `Diagonal` of one), after unwrapping the lazy wrappers the rules
+# unwrap. Mooncake differentiates through the calls on other arrays, such as integer arrays.
+# `@is_primitive` can only match on the signature, so the predicate is a method of
+# `Mooncake._is_primitive`, which Mooncake evaluates when it builds a rule. An abstract argument
+# type keeps the rule, since tracing into the kernel would give wrong gradients for array types
+# whose tangents need the rules, while the rule gets the runtime types.
+hasarraytangent(A::Type) = !isconcretetype(A) || Mooncake.tangent_type(A) == A
+hasarraytangent(::Type{<:Diagonal{<:Any, P}}) where {P} = hasarraytangent(P)
+unwrapped_type(A::Type) = A
+for W in (:ConjArray, :PermutedDimsArray, :PermutedDims, :(Base.PermutedDimsArray))
+    @eval unwrapped_type(A::Type{<:$W}) = unwrapped_type(fieldtype(A, :parent))
+end
+
 # The `Bool` forms get rules too, since an array type can implement and be reached through either
 # form.
 for f in (:contractpermopadd!, :contractpermconjadd!)
-    @eval @is_primitive DefaultCtx ReverseMode Tuple{
-        typeof($f), ContractAlgorithm, Any, Any, Any,
-        Any, Any, Any, Any, Any, Any, Any, Any, Number, Number,
-    }
+    @eval function Mooncake._is_primitive(
+            ::Type{DefaultCtx}, ::Type{<:ReverseMode},
+            sig::Type{
+                <:Tuple{
+                    typeof($f), ContractAlgorithm, Any, Any, Any,
+                    Any, Any, Any, Any, Any, Any, Any, Any, Number, Number,
+                },
+            }
+        )
+        sig isa DataType || return false
+        return hasarraytangent(fieldtype(sig, 3)) &&
+            hasarraytangent(unwrapped_type(fieldtype(sig, 7))) &&
+            hasarraytangent(unwrapped_type(fieldtype(sig, 11)))
+    end
 end
 for f in (:bipermutedimsopadd!, :bipermutedimsconjadd!)
-    @eval @is_primitive DefaultCtx ReverseMode Tuple{
-        typeof($f), Any, Any, Any, Any, Any, Number, Number,
-    }
+    @eval function Mooncake._is_primitive(
+            ::Type{DefaultCtx}, ::Type{<:ReverseMode},
+            sig::Type{<:Tuple{typeof($f), Any, Any, Any, Any, Any, Number, Number}}
+        )
+        sig isa DataType || return false
+        src = fieldtype(sig, 4)
+        src′ = src <: ConjBroadcasted ? fieldtype(src, :parent) : src
+        return hasarraytangent(fieldtype(sig, 2)) &&
+            hasarraytangent(unwrapped_type(src′))
+    end
 end
 
 # `_unwrap_permconj` folds lazy conjugates and permutations of an input into its conjugation flag
