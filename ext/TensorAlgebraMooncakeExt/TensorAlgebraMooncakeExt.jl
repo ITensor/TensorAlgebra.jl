@@ -184,11 +184,14 @@ function Mooncake.rrule!!(
 end
 
 # The forward rules apply the operation to the tangents, which is linear in each argument:
-# `d(β * C + α * A * B) = β * dC + dβ * C + dα * A * B + α * dA * B + α * A * dB`. The tangent
-# terms read `C` before the primal call overwrites it.
-function scale_tangent!(da_dest, a_dest, dβ, β)
-    dβ isa NoTangent && return scale!(da_dest, β)
-    return scaleadd!(da_dest, a_dest, dβ, β)
+# `d(β * C + α * A * B) = β * dC + dβ * C + dα * A * B + α * dA * B + α * A * dB`. The first term
+# scales `dC` by `β` and the rest add to it, so `dC` isn't scaled in a separate pass, and they all
+# read `C` before the primal call overwrites it. `add_dβ_term!` returns the coefficient of `dC`
+# for the next term.
+function add_dβ_term!(da_dest, a_dest, dβ, β)
+    dβ isa NoTangent && return β
+    scaleadd!(da_dest, a_dest, dβ, β)
+    return true
 end
 
 function Mooncake.frule!!(::Dual{typeof(contractpermopadd!)}, args::Vararg{Dual, 14})
@@ -204,7 +207,7 @@ function Mooncake.frule!!(::Dual{typeof(contractpermopadd!)}, args::Vararg{Dual,
         da1 = tangent_array(a1′)
         da2 = tangent_array(a2′)
         dα = tangent(args[13])
-        scale_tangent!(da_dest, a_dest, tangent(args[14]), β)
+        β′ = add_dβ_term!(da_dest, a_dest, tangent(args[14]), β)
         for (x1, x2, γ) in (
                 (da1, primal(a2′), α), (primal(a1′), da2, α), (primal(a1′), primal(a2′), dα),
             )
@@ -212,9 +215,11 @@ function Mooncake.frule!!(::Dual{typeof(contractpermopadd!)}, args::Vararg{Dual,
             contractpermconjadd!(
                 algorithm, da_dest, perm_dest_codomain, perm_dest_domain,
                 isconj1, x1, perm1_codomain′, perm1_domain′,
-                isconj2, x2, perm2_codomain′, perm2_domain′, γ, true
+                isconj2, x2, perm2_codomain′, perm2_domain′, γ, β′
             )
+            β′ = true
         end
+        β′ === true || scale!(da_dest, β)
     end
     contractpermopadd!(
         algorithm, a_dest, perm_dest_codomain, perm_dest_domain,
@@ -234,20 +239,13 @@ function Mooncake.frule!!(::Dual{typeof(bipermutedimsopadd!)}, args::Vararg{Dual
         # In an in-place update such as `a = β * a + α * a` the two tangents are the same array.
         dsrc === ddest && (dsrc = copy(dsrc))
         dα = tangent(args[6])
-        scale_tangent!(ddest, dest, tangent(args[7]), β)
-        isnothing(dsrc) ||
-            bipermutedimsconjadd!(
-            ddest,
-            isconj,
-            dsrc,
-            perm_codomain′,
-            perm_domain′,
-            α,
-            true
-        )
-        dα isa NoTangent || bipermutedimsconjadd!(
-            ddest, isconj, primal(src′), perm_codomain′, perm_domain′, dα, true
-        )
+        β′ = add_dβ_term!(ddest, dest, tangent(args[7]), β)
+        for (x, γ) in ((dsrc, α), (primal(src′), dα))
+            (isnothing(x) || γ isa NoTangent) && continue
+            bipermutedimsconjadd!(ddest, isconj, x, perm_codomain′, perm_domain′, γ, β′)
+            β′ = true
+        end
+        β′ === true || scale!(ddest, β)
     end
     bipermutedimsopadd!(dest, op, src, perm_codomain, perm_domain, α, β)
     return args[1]
