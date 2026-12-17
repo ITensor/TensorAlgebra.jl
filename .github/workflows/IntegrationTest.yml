@@ -20,10 +20,11 @@ permissions:
 jobs:
   integration-test:
     name: "IntegrationTest"
-    uses: "ITensor/ITensorActions/.github/workflows/IntegrationTest.yml@v3"
+    uses: "ITensor/ITensorActions/.github/workflows/IntegrationTest.yml@mf/integrationtest-cache"
     secrets: "inherit"
     with:
       localregistry: "https://github.com/ITensor/ITensorRegistry.git"
+      run-on-draft: true
       pkgs: |
         [
               "GradedArrays",

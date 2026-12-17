@@ -24,9 +24,10 @@ permissions:
 jobs:
   tests:
     name: "Tests"
-    uses: "ITensor/ITensorActions/.github/workflows/Tests.yml@v3"
+    uses: "ITensor/ITensorActions/.github/workflows/Tests.yml@mf/integrationtest-cache"
     with:
       localregistry: "https://github.com/ITensor/ITensorRegistry.git"
+      run-all-on-draft: true
     secrets:
       CODECOV_TOKEN: "${{ secrets.CODECOV_TOKEN }}"
   tests-gate:
