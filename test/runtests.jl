@@ -1,6 +1,8 @@
 using ParallelTestRunner: find_tests, parse_args, runtests
 using TensorAlgebra: TensorAlgebra
 
+@info "CI CPU" model = Sys.cpu_info()[1].model cpu_name = Sys.CPU_NAME
+
 # Device names select the array types the tests run on (see `setup.jl`) instead of filtering
 # tests by name. Workers start with empty `ARGS`, so they are passed on in the environment.
 const device_names = ("cpu", "cuda")
