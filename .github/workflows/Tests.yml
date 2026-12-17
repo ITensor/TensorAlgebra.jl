@@ -27,6 +27,7 @@ jobs:
     with:
       localregistry: "https://github.com/ITensor/ITensorRegistry.git"
       run-all-on-draft: true
+      extra-env: "JULIA_CPU_TARGET=generic"
     secrets:
       CODECOV_TOKEN: "${{ secrets.CODECOV_TOKEN }}"
   tests-gate:
