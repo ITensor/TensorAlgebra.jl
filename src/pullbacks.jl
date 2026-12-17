@@ -27,9 +27,10 @@ destination before the call overwrote it. The cotangents of `a1` and `a2` are fo
 contractions that use `algorithm`.
 
 On entry `Δa_dest` holds the cotangent of the output, and it is overwritten with the cotangent of
-the original `a_dest`. The cotangents of `a1` and `a2` are accumulated into `Δa1` and `Δa2`. `Δα`
-and `Δβ` are the cotangents of `α` and `β`, or `nothing` for a coefficient that isn't a
-floating-point number, such as an integer, `Bool` or rational, which is not differentiated.
+the original `a_dest`. The cotangents of `a1` and `a2` are accumulated into `Δa1` and `Δa2`, or
+skipped if `Δa1` or `Δa2` is `nothing`. `Δα` and `Δβ` are the cotangents of `α` and `β`, or
+`nothing` for a coefficient that isn't a floating-point number, such as an integer, `Bool` or
+rational, which is not differentiated.
 
 Packages overload it for array types whose cotangents need more than the generic contractions,
 for example to apply fermionic signs.
@@ -43,14 +44,14 @@ function contractpermconjadd_pullback!(
         isconj2::Bool, a2, perm2_codomain, perm2_domain,
         α::Number, β::Number
     )
-    contractpermconjadd_pullback_a1!(
+    isnothing(Δa1) || contractpermconjadd_pullback_a1!(
         algorithm, Δa1, Δa_dest,
         a_dest, perm_dest_codomain, perm_dest_domain,
         isconj1, a1, perm1_codomain, perm1_domain,
         isconj2, a2, perm2_codomain, perm2_domain,
         α
     )
-    contractpermconjadd_pullback_a2!(
+    isnothing(Δa2) || contractpermconjadd_pullback_a2!(
         algorithm, Δa2, Δa_dest,
         a_dest, perm_dest_codomain, perm_dest_domain,
         isconj1, a1, perm1_codomain, perm1_domain,
@@ -169,9 +170,10 @@ independent of any automatic differentiation package. `dest` is the value of the
 before the call overwrote it.
 
 On entry `Δdest` holds the cotangent of the output, and it is overwritten with the cotangent of
-the original `dest`. The cotangent of `src` is accumulated into `Δsrc`. `Δα` and `Δβ` are the
-cotangents of `α` and `β`, or `nothing` for a coefficient that isn't a floating-point number,
-such as an integer, `Bool` or rational, which is not differentiated.
+the original `dest`. The cotangent of `src` is accumulated into `Δsrc`, or skipped if `Δsrc` is
+`nothing`. `Δα` and `Δβ` are the cotangents of `α` and `β`, or `nothing` for a coefficient that
+isn't a floating-point number, such as an integer, `Bool` or rational, which is not
+differentiated.
 
 See also [`contractpermconjadd_pullback!`](@ref).
 """
@@ -191,7 +193,8 @@ function bipermutedimsconjadd_pullback!(
         Δdest_out = Δdest
     end
     T = promote_type(typeof(α′), eltype(Δdest_out))
-    if !(eltype(Δsrc) <: Real && T <: Complex || isrestrictedcotangent(Δsrc))
+    if isnothing(Δsrc)
+    elseif !(eltype(Δsrc) <: Real && T <: Complex || isrestrictedcotangent(Δsrc))
         bipermutedimsconjadd!(
             Δsrc,
             isconj,

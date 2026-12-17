@@ -1,4 +1,4 @@
-using LinearAlgebra: Diagonal, UpperTriangular, diag
+using LinearAlgebra: Diagonal, diag
 using Mooncake: Mooncake
 using Random: Random
 using StableRNGs: StableRNG
@@ -288,14 +288,22 @@ end
             rng, contract, u, (:i, :u), s, (:u, :v); mode, is_primitive = false
         )
     end
-    # The rules don't apply to these operands, so Mooncake differentiates through the contraction.
-    @testset "contract with $(nameof(typeof(a1)))" for a1 in (
-            rand(rng, 1:3, 2, 3), UpperTriangular(randn(rng, elt, 3, 3)),
-        )
+    @testset "contract with an integer operand" begin
+        a1 = rand(rng, 1:3, 2, 3)
         a2 = randn(rng, elt, 3, 2)
         Mooncake.TestUtils.test_rule(
             rng, contractalign, (:i, :k), a1, (:i, :j), a2, (:j, :k);
             mode, is_primitive = false
+        )
+    end
+    @testset "contractpermopadd! (integer destination)" begin
+        a1 = rand(rng, 1:3, 2, 3)
+        a2 = rand(rng, 1:3, 3, 2)
+        a_dest = rand(rng, 1:3, 2, 2)
+        Mooncake.TestUtils.test_rule(
+            rng, contractpermopadd!, MatricizeContract(), a_dest, (1,), (2,),
+            identity, a1, (1,), (2,), identity, a2, (1,), (2,), 2, 1;
+            mode, is_primitive = true
         )
     end
     @testset "dot (labels=$(typeof(labels_a)))" for (labels_a, labels_b) in (

@@ -1,8 +1,7 @@
 module TensorAlgebraMooncakeExt
 
-using LinearAlgebra: Diagonal
-using Mooncake: Mooncake, @zero_derivative, CoDual, DefaultCtx, NoRData, ReverseMode,
-    arrayify, primal, tangent, zero_fcodual
+using Mooncake: Mooncake, @is_primitive, @zero_derivative, CoDual, DefaultCtx, NoPullback,
+    NoRData, NoTangent, ReverseMode, arrayify, primal, tangent, tangent_type, zero_fcodual
 using TensorAlgebra: BiTuple, ConjArray, ConjBroadcasted, ContractAlgorithm, PermutedDims,
     PermutedDimsArray, _compose_op, _unwrap_permconj, allocate_output, bipartition, biperm,
     bipermutedimsconjadd!, bipermutedimsconjadd_pullback!, bipermutedimsopadd!, check_input,
@@ -73,49 +72,18 @@ Mooncake.tangent_type(::Type{<:ContractAlgorithm}) = Mooncake.NoTangent
 @zero_derivative DefaultCtx Tuple{typeof(default_algorithm), Any, Any}
 @zero_derivative DefaultCtx Tuple{typeof(select_algorithm), Any, Any, Any}
 
-# The rules take the cotangents of the arrays through `arrayify`, so they only apply to arrays that
-# are their own tangent type (or a `Diagonal` of one), after unwrapping the lazy wrappers the rules
-# unwrap. Mooncake differentiates through the calls on other arrays, such as integer arrays.
-# `@is_primitive` can only match on the signature, so the predicate is a method of
-# `Mooncake._is_primitive`, which Mooncake evaluates when it builds a rule. An abstract argument
-# type keeps the rule, since tracing into the kernel would give wrong gradients for array types
-# whose tangents need the rules, while the rule gets the runtime types.
-hasarraytangent(A::Type) = !isconcretetype(A) || Mooncake.tangent_type(A) == A
-hasarraytangent(::Type{<:Diagonal{<:Any, P}}) where {P} = hasarraytangent(P)
-unwrapped_type(A::Type) = A
-for W in (:ConjArray, :PermutedDimsArray, :PermutedDims, :(Base.PermutedDimsArray))
-    @eval unwrapped_type(A::Type{<:$W}) = unwrapped_type(fieldtype(A, :parent))
-end
-
 # The `Bool` forms get rules too, since an array type can implement and be reached through either
 # form.
 for f in (:contractpermopadd!, :contractpermconjadd!)
-    @eval function Mooncake._is_primitive(
-            ::Type{DefaultCtx}, ::Type{<:ReverseMode},
-            sig::Type{
-                <:Tuple{
-                    typeof($f), ContractAlgorithm, Any, Any, Any,
-                    Any, Any, Any, Any, Any, Any, Any, Any, Number, Number,
-                },
-            }
-        )
-        sig isa DataType || return false
-        return hasarraytangent(fieldtype(sig, 3)) &&
-            hasarraytangent(unwrapped_type(fieldtype(sig, 7))) &&
-            hasarraytangent(unwrapped_type(fieldtype(sig, 11)))
-    end
+    @eval @is_primitive DefaultCtx ReverseMode Tuple{
+        typeof($f), ContractAlgorithm, Any, Any, Any,
+        Any, Any, Any, Any, Any, Any, Any, Any, Number, Number,
+    }
 end
 for f in (:bipermutedimsopadd!, :bipermutedimsconjadd!)
-    @eval function Mooncake._is_primitive(
-            ::Type{DefaultCtx}, ::Type{<:ReverseMode},
-            sig::Type{<:Tuple{typeof($f), Any, Any, Any, Any, Any, Number, Number}}
-        )
-        sig isa DataType || return false
-        src = fieldtype(sig, 4)
-        src′ = src <: ConjBroadcasted ? fieldtype(src, :parent) : src
-        return hasarraytangent(fieldtype(sig, 2)) &&
-            hasarraytangent(unwrapped_type(src′))
-    end
+    @eval @is_primitive DefaultCtx ReverseMode Tuple{
+        typeof($f), Any, Any, Any, Any, Any, Number, Number,
+    }
 end
 
 # `_unwrap_permconj` folds lazy conjugates and permutations of an input into its conjugation flag
@@ -135,9 +103,15 @@ for W in (:ConjArray, :PermutedDimsArray, :PermutedDims, :(Base.PermutedDimsArra
 end
 
 # `arrayify` gives the cotangent of an array in the array's own type. A package whose array type
-# is its own tangent type opts into these rules by defining `arrayify` for it.
+# is its own tangent type opts into these rules by defining `arrayify` for it. An array whose
+# elements aren't differentiable, such as an integer array, has no cotangent.
+function cotangent(a::CoDual)
+    tangent_type(eltype(primal(a))) == NoTangent && return nothing
+    return last(arrayify(a))
+end
+
 function Mooncake.rrule!!(
-        ::CoDual{typeof(contractpermopadd!)}, args::Vararg{CoDual, 14}
+        f::CoDual{typeof(contractpermopadd!)}, args::Vararg{CoDual, 14}
     )
     algorithm, a_dest, perm_dest_codomain, perm_dest_domain,
         op1, a1, perm1_codomain, perm1_domain,
@@ -146,17 +120,18 @@ function Mooncake.rrule!!(
         unwrap_permconj(op1, args[6], perm1_codomain, perm1_domain)
     isconj2, a2′, perm2_codomain′, perm2_domain′ =
         unwrap_permconj(op2, args[10], perm2_codomain, perm2_domain)
-    _, Δa_dest = arrayify(args[2])
-    _, Δa1 = arrayify(a1′)
-    _, Δa2 = arrayify(a2′)
+    Δa_dest = cotangent(args[2])
+    Δa1 = cotangent(a1′)
+    Δa2 = cotangent(a2′)
     a_dest_copy = copy(a_dest)
     contractpermopadd!(
         algorithm, a_dest, perm_dest_codomain, perm_dest_domain,
         op1, a1, perm1_codomain, perm1_domain,
         op2, a2, perm2_codomain, perm2_domain, α, β
     )
-    function contractpermopadd!_pullback(::NoRData)
+    function contractpermopadd!_pullback(Δ::NoRData)
         copy!(a_dest, a_dest_copy)
+        isnothing(Δa_dest) && return NoPullback(f, args...)(Δ)
         _, _, _, Δα, Δβ = contractpermconjadd_pullback!(
             algorithm, Δa_dest, Δa1, Δa2, a_dest, perm_dest_codomain, perm_dest_domain,
             isconj1, primal(a1′), perm1_codomain′, perm1_domain′,
@@ -170,16 +145,17 @@ function Mooncake.rrule!!(
     return args[2], contractpermopadd!_pullback
 end
 
-function Mooncake.rrule!!(::CoDual{typeof(bipermutedimsopadd!)}, args::Vararg{CoDual, 7})
+function Mooncake.rrule!!(f::CoDual{typeof(bipermutedimsopadd!)}, args::Vararg{CoDual, 7})
     dest, op, src, perm_codomain, perm_domain, α, β = map(primal, args)
     isconj, src′, perm_codomain′, perm_domain′ =
         unwrap_permconj(op, args[3], perm_codomain, perm_domain)
-    _, Δdest = arrayify(args[1])
-    _, Δsrc = arrayify(src′)
+    Δdest = cotangent(args[1])
+    Δsrc = cotangent(src′)
     dest_copy = copy(dest)
     bipermutedimsopadd!(dest, op, src, perm_codomain, perm_domain, α, β)
-    function bipermutedimsopadd!_pullback(::NoRData)
+    function bipermutedimsopadd!_pullback(Δ::NoRData)
         copy!(dest, dest_copy)
+        isnothing(Δdest) && return NoPullback(f, args...)(Δ)
         _, _, Δα, Δβ = bipermutedimsconjadd_pullback!(
             Δdest, Δsrc, dest, isconj, primal(src′), perm_codomain′, perm_domain′, α, β
         )
