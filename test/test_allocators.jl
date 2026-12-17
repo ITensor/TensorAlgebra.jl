@@ -106,6 +106,19 @@ end
         @test c ≈ c_ref
     end
 
+    @testset "unknown allocators" begin
+        # An allocator that provides no dense storage is an error, not ignored.
+        @test_throws ArgumentError similar_map(
+            :unknown, a, Float64, (Base.OneTo(3),), (Base.OneTo(20),)
+        )
+        @test_throws ArgumentError permutedims(
+            a, (2, 1, 3); allocator = temporary_allocator(:unknown)
+        )
+        @test_throws ArgumentError contract(
+            a, (:i, :j, :k), b, (:j, :l, :k); allocator = :unknown
+        )
+    end
+
     @testset "checkpoint" begin
         allocator = CountingAllocator()
         result = checkpoint(allocator) do
@@ -144,11 +157,51 @@ end
 
     @testset "Bumper buffer" begin
         slab = Bumper.SlabBuffer()
+        current = slab.current
+        m = similar_map(slab, a, Float64, (Base.OneTo(3),), (Base.OneTo(20),))
+        @test m isa Matrix{Float64}
+        @test size(m) == (3, 20)
+        @test slab.current > current
+        TensorAlgebra.allocator_reset!(slab, TensorAlgebra.allocator_checkpoint!(slab))
+        # Only bits types are served from the buffer.
+        m = similar_map(slab, a, BigFloat, (Base.OneTo(3),), (Base.OneTo(4),))
+        @test m isa Matrix{BigFloat}
+
+        for backend in (TensorAlgebra.NativeBackend(), TO.StridedBLAS())
+            slab = Bumper.SlabBuffer()
+            current = slab.current
+            c, _ = contract(a, (:i, :j, :k), b, (:j, :l, :k); backend, allocator = slab)
+            @test c ≈ c_ref
+            @test slab.current == current
+        end
+
+        # As a temporary itself, the output stays in the buffer until it is reset.
+        slab = Bumper.SlabBuffer()
+        current = slab.current
         c, _ = contract(
-            a, (:i, :j, :k), b, (:j, :l, :k); backend = TO.StridedBLAS(),
-            allocator = slab
+            a, (:i, :j, :k), b, (:j, :l, :k); allocator = temporary_allocator(slab)
         )
         @test c ≈ c_ref
+        @test slab.current >= current + sizeof(c)
+    end
+
+    @testset "permutes pass the allocator to the backend" begin
+        # TensorOperations rejects an allocator it doesn't support, which shows that the
+        # allocator reached the permute.
+        alg = DirectPermute(; backend = TO.StridedBLAS())
+        allocator = :unknown
+        @test_throws ArgumentError TensorAlgebra.bipermutedimsconj(
+            false, a, (2, 1), (3,); alg, allocator
+        )
+        @test_throws ArgumentError TensorAlgebra.bipermutedimsconjscale(
+            false, a, (2, 1), (3,), 2; alg, allocator
+        )
+        @test_throws ArgumentError TensorAlgebra.bipermutedimsconjadd(
+            randn(4, 3, 5), false, a, (2, 1), (3,), 2, 3; alg, allocator
+        )
+        @test_throws ArgumentError TensorAlgebra.matricizeopcopy(
+            identity, a, (2, 1), (3,); alg, allocator
+        )
     end
 
     @testset "BufferAllocator" begin

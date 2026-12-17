@@ -10,8 +10,10 @@ dualized, so for an `AbstractArray` the result has axes
 `(axes_codomain..., conj.(axes_domain)...)`.
 
 With an `allocator`, the memory comes from `allocator`. An allocator overloads this form for the
-dense prototypes whose storage it provides, and other prototypes are allocated as without an
-allocator.
+dense prototypes whose storage it provides, and passing it a dense prototype it does not provide
+storage for is an error. Other prototypes, such as structured or block-sparse arrays, overload
+this form to allocate their storage from `allocator`, and are otherwise allocated as without
+an allocator.
 
 # Examples
 

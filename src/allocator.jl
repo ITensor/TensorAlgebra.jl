@@ -40,6 +40,25 @@ function allocator_reset!(allocator::TemporaryAllocator, checkpoint)
     allocator_reset!(allocator.allocator, checkpoint)
     return allocator
 end
+# Dense storage is what an allocator provides, so an allocator that doesn't provide it for this
+# prototype would otherwise be ignored silently.
+function similar_map(
+        allocator, prototype::DenseArray, ::Type{T},
+        axes_codomain::Tuple{Vararg{Base.OneTo}}, axes_domain::Tuple{Vararg{Base.OneTo}}
+    ) where {T}
+    return throw(
+        ArgumentError(
+            "`$(typeof(allocator))` is not supported as an allocator for `$(typeof(prototype))`."
+        )
+    )
+end
+function similar_map(
+        ::DefaultAllocator, prototype::DenseArray, ::Type{T},
+        axes_codomain::Tuple{Vararg{Base.OneTo}}, axes_domain::Tuple{Vararg{Base.OneTo}}
+    ) where {T}
+    return similar_map(prototype, T, axes_codomain, axes_domain)
+end
+
 # Restricted to dense storage, a dense prototype with `Base.OneTo` axes, like the methods of
 # other allocators, so that it does not compete with array types that take any allocator, such as
 # a `TensorMap` built from a dense prototype and space axes.

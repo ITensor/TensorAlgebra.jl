@@ -27,11 +27,11 @@ VectorInterface = "409d34a3-91d5-4945-b6ec-7529ddf182d8"
 
 [extensions]
 TensorAlgebraAdaptExt = "Adapt"
+TensorAlgebraBumperExt = "Bumper"
 TensorAlgebraGPUArraysCoreExt = "GPUArraysCore"
 TensorAlgebraMooncakeExt = "Mooncake"
 TensorAlgebraTensorKitExt = ["TensorKit", "TensorOperations", "VectorInterface"]
 TensorAlgebraTensorKitSectorsExt = "TensorKitSectors"
-TensorAlgebraTensorOperationsBumperExt = ["Bumper", "TensorOperations"]
 TensorAlgebraTensorOperationsExt = "TensorOperations"
 
 [compat]

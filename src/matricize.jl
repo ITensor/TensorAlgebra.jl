@@ -112,7 +112,8 @@ function bipermutedimsconj(
         allocator_kwargs(output_allocator(allocator))...
     )
     return bipermutedimsconjadd!(
-        dest, isconj, a, perm_codomain, perm_domain, true, false; kwargs...
+        dest, isconj, a, perm_codomain, perm_domain, true, false;
+        allocator_kwargs(allocator)..., kwargs...
     )
 end
 
@@ -140,13 +141,8 @@ function bipermutedimsconjscale(
         allocator_kwargs(output_allocator(allocator))...
     )
     return bipermutedimsconjscale!(
-        dest,
-        isconj,
-        a,
-        perm_codomain,
-        perm_domain,
-        α;
-        kwargs...
+        dest, isconj, a, perm_codomain, perm_domain, α;
+        allocator_kwargs(allocator)..., kwargs...
     )
 end
 
@@ -222,7 +218,8 @@ function bipermutedimsconjadd(
     )
     scaleadd!(dest, b, β, false)
     return bipermutedimsconjadd!(
-        dest, isconj, a, perm_codomain, perm_domain, α, true; kwargs...
+        dest, isconj, a, perm_codomain, perm_domain, α, true;
+        allocator_kwargs(allocator)..., kwargs...
     )
 end
 
@@ -339,7 +336,10 @@ function matricizeopcopy(
         matricizeconj, isopconj(op), a, perm_codomain, perm_domain;
         allocator_kwargs(output_allocator(allocator))...
     )
-    return matricizeconj!(dest, isopconj(op), a, perm_codomain, perm_domain; kwargs...)
+    return matricizeconj!(
+        dest, isopconj(op), a, perm_codomain, perm_domain;
+        allocator_kwargs(allocator)..., kwargs...
+    )
 end
 
 # Forwards to the `op` form, which downstream packages overload. Flip in the next breaking
@@ -467,7 +467,7 @@ function unmatricizecopy(m, axes_codomain, axes_domain; allocator = DefaultAlloc
         unmatricize, m, axes_codomain, axes_domain;
         allocator_kwargs(output_allocator(allocator))...
     )
-    return unmatricize!(a, m, Val(length(axes_codomain)))
+    return unmatricize!(a, m, Val(length(axes_codomain)); allocator_kwargs(allocator)...)
 end
 
 """
