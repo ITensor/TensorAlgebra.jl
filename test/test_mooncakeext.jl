@@ -8,7 +8,7 @@ using TensorAlgebra: TensorAlgebra, BiTuple, ContractAlgorithm, DefaultContractA
     contract_labels, contractadd!, contractalign, contractpermadd!, contractpermalign,
     contractpermconjadd!, contractpermconjadd_pullback!, contractpermopadd!,
     contractpermopalign, default_algorithm, eigh_full, labels_to_biperms, left_polar,
-    qr_compact, select_algorithm, svd_compact
+    qr_compact, scale!, select_algorithm, svd_compact
 using TensorKit: DiagonalTensorMap, FermionParity, Vect, ℂ, ←, ⊗
 using TensorOperations: TensorOperations
 using Test: @test, @testset
@@ -183,6 +183,10 @@ end
             identity, a1, (1,), (2,), identity, a2, (1,), (2,), 1 // 2, β;
             mode, is_primitive = true
         )
+    end
+    @testset "scale! (β::$(typeof(β′)))" for β′ in (β, real(β), 2)
+        a = randn(rng, elt, 2, 3)
+        Mooncake.TestUtils.test_rule(rng, scale!, a, β′; mode, is_primitive = true)
     end
     @testset "bipermutedimsopadd!" begin
         src = randn(rng, elt, 2, 3, 4, 5)

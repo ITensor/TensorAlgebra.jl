@@ -10,7 +10,7 @@ using TensorAlgebra: BiTuple, ConjArray, ConjBroadcasted, ContractAlgorithm, Per
     contractpermconjadd_pullback!, contractpermconjscalealign, contractpermopadd!,
     contractpermopalign, contractpermopscalealign, decode_contraction_labels,
     default_algorithm, dot, encode_contraction_labels, labels_to_biperms, labels_to_perm,
-    scale!, scaleadd!, select_algorithm
+    scalar_cotangent, scale!, scaleadd!, select_algorithm
 
 Mooncake.tangent_type(::Type{<:BiTuple}) = Mooncake.NoTangent
 Mooncake.tangent_type(::Type{<:ContractAlgorithm}) = Mooncake.NoTangent
@@ -258,6 +258,33 @@ function Mooncake.frule!!(
         f, dest, zero_dual(_compose_op(primal(op), conj)),
         Dual(parent(primal(src)), tangent(src).fields.parent), args...
     )
+end
+
+# `scale!` is the one in-place kernel without a source. It is declared for dense arrays, whose
+# tangents `arrayify` can always reach. Other array types opt in by declaring it themselves.
+@is_primitive DefaultCtx Tuple{typeof(scale!), DenseArray, Number}
+function Mooncake.rrule!!(f::CoDual{typeof(scale!)}, a_da::CoDual, β_dβ::CoDual{<:Number})
+    a, β = primal(a_da), primal(β_dβ)
+    da = tangent_array(a_da)
+    a_copy = copy(a)
+    scale!(a, β)
+    function scale!_pullback(Δ::NoRData)
+        copy!(a, a_copy)
+        isnothing(da) && return NoPullback(f, a_da, β_dβ)(Δ)
+        Δβ = scalar_cotangent(Returns(a), β, da)
+        scale!(da, conj(β))
+        return NoRData(), NoRData(), something(Δβ, NoRData())
+    end
+    return a_da, scale!_pullback
+end
+function Mooncake.frule!!(::Dual{typeof(scale!)}, a_da::Dual, β_dβ::Dual{<:Number})
+    a, β = primal(a_da), primal(β_dβ)
+    da = tangent_array(a_da)
+    if !isnothing(da)
+        add_dβ_term!(da, a, tangent(β_dβ), β) === true || scale!(da, β)
+    end
+    scale!(a, β)
+    return a_da
 end
 
 # The `Bool` forms forward to the rules of the `op` forms, whose arguments line up one to one.
