@@ -66,10 +66,13 @@ See also [`dotperm`](@ref) and [`matricize`](@ref).
 """
 function dot(a, labels_a, b, labels_b)
     check_input(dot, a, labels_a, b, labels_b)
-    labels_a_tuple = NTuple{ndims(a)}(labels_a)
-    labels_b_tuple = NTuple{ndims(b)}(labels_b)
-    perm = tuple_indexin(labels_a_tuple, labels_b_tuple)
+    perm = labels_to_perm(dot, Val(ndims(a)), labels_a, labels_b)
     return dotperm(a, b, perm)
+end
+
+# The position of each label of `a` among the labels of `b`.
+function labels_to_perm(::typeof(dot), ::Val{N}, labels_a, labels_b) where {N}
+    return tuple_indexin(NTuple{N}(labels_a), labels_b)
 end
 
 function check_input(::typeof(dot), a, labels_a, b, labels_b)

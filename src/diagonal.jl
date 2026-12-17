@@ -1,4 +1,4 @@
-using LinearAlgebra: Diagonal
+using LinearAlgebra: Diagonal, diag
 
 # Preserve `Diagonal` wherever the result is still diagonal. These methods hook the lowest-level
 # primitives, so the wrappers built on them preserve it too.
@@ -14,6 +14,14 @@ end
 # (the off-diagonal error message in `setindex!` is built eagerly there).
 zero!(a::Diagonal) = (zero!(a.diag); a)
 scale!(a::Diagonal, β::Number) = (scale!(a.diag, β); a)
+
+# Keep the diagonal of `src`, dropping the off-diagonal entries a `Diagonal` can't hold.
+function projectto!(dest::Diagonal, src)
+    check_project_size(size(src), size(dest))
+    copyto!(dest.diag, diag(reshape(src, size(dest))))
+    return dest
+end
+isrestrictedcotangent(::Diagonal) = true
 
 # Permuting the two axes of a square `Diagonal` (identity or transpose) leaves it
 # unchanged, so the lazy permutation is the matrix itself.
