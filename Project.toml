@@ -1,6 +1,6 @@
 name = "TensorAlgebra"
 uuid = "68bd88dc-f39d-4e12-b2ca-f046b68fcc6a"
-version = "0.23.29"
+version = "0.23.30"
 authors = ["ITensor developers <support@itensor.org> and contributors"]
 
 [workspace]
@@ -17,6 +17,7 @@ TupleTools = "9d95972d-f1c8-5527-a6e0-b4b365fa01f6"
 
 [weakdeps]
 Adapt = "79e6a3ab-5dfb-504d-930d-738a2a938a0e"
+Bumper = "8ce10254-0962-460f-a3d8-1f77fea1446e"
 GPUArraysCore = "46192b85-c4d5-4398-a991-12ede77f4527"
 Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
 TensorKit = "07d1fe3e-3e46-537d-9eac-e9e13d0d4cec"
@@ -26,6 +27,7 @@ VectorInterface = "409d34a3-91d5-4945-b6ec-7529ddf182d8"
 
 [extensions]
 TensorAlgebraAdaptExt = "Adapt"
+TensorAlgebraBumperExt = "Bumper"
 TensorAlgebraGPUArraysCoreExt = "GPUArraysCore"
 TensorAlgebraMooncakeExt = "Mooncake"
 TensorAlgebraTensorKitExt = ["TensorKit", "TensorOperations", "VectorInterface"]
@@ -34,6 +36,7 @@ TensorAlgebraTensorOperationsExt = "TensorOperations"
 
 [compat]
 Adapt = "4"
+Bumper = "0.6, 0.7"
 GPUArraysCore = "0.2"
 LinearAlgebra = "1.10"
 MatrixAlgebraKit = "0.6"
@@ -44,7 +47,7 @@ Strided = "2.6"
 StridedViews = "0.5"
 TensorKit = "0.17"
 TensorKitSectors = "0.3.9"
-TensorOperations = "5"
+TensorOperations = "5.8"
 TupleTools = "1.6"
 VectorInterface = "0.6, 0.7"
 julia = "1.10"

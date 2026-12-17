@@ -1,13 +1,19 @@
 using Random: Random, AbstractRNG
 
 """
-    similar_map(prototype, [T,] axes_codomain, axes_domain) -> M
+    similar_map([allocator,] prototype, [T,] axes_codomain, axes_domain) -> M
 
 Allocate an array shaped as a linear map from `axes_domain` to `axes_codomain`
 with element type `T` (defaulting to `eltype(prototype)`), using `prototype` to
 determine the array backend. The domain axes are given un-dualized and are stored
 dualized, so for an `AbstractArray` the result has axes
 `(axes_codomain..., conj.(axes_domain)...)`.
+
+With an `allocator`, the memory comes from `allocator`. An allocator overloads this form for the
+dense prototypes whose storage it provides, and passing it a dense prototype it does not provide
+storage for is an error. Other prototypes, such as structured or block-sparse arrays, overload
+this form to allocate their storage from `allocator`, and are otherwise allocated as without
+an allocator.
 
 # Examples
 
@@ -27,6 +33,9 @@ function similar_map(prototype, ::Type{T}, axes_codomain, axes_domain) where {T}
 end
 function similar_map(prototype, axes_codomain, axes_domain)
     return similar_map(prototype, eltype(prototype), axes_codomain, axes_domain)
+end
+function similar_map(allocator, prototype, ::Type{T}, axes_codomain, axes_domain) where {T}
+    return similar_map(prototype, T, axes_codomain, axes_domain)
 end
 
 """

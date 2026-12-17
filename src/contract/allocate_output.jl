@@ -1,3 +1,5 @@
+using LinearAlgebra: Adjoint, Transpose
+
 # Kept out of line so it compiles per array type, not per pair of operands.
 @noinline function check_biperm(a, perm_codomain, perm_domain)
     ndims(a) == length(perm_codomain) + length(perm_domain) ||
@@ -191,7 +193,7 @@ function allocate_output(
         perm_dest_codomain, perm_dest_domain,
         op1, a1, perm1_codomain, perm1_domain,
         op2, a2, perm2_codomain, perm2_domain,
-        α
+        α; allocator = DefaultAllocator()
     )
     axes_codomain_dest, axes_domain_dest = contract_output_axes(
         perm_dest_codomain, perm_dest_domain,
@@ -199,7 +201,7 @@ function allocate_output(
         isopconj(op2), axes(a2), perm2_codomain, perm2_domain
     )
     T = Base.promote_op(*, typeof(α), Base.promote_op(matprod, eltype(a1), eltype(a2)))
-    return zero!(similar_map(a1, T, axes_codomain_dest, axes_domain_dest))
+    return zero!(similar_map(allocator, a1, T, axes_codomain_dest, axes_domain_dest))
 end
 
 # Forwards to the `op` form, which downstream packages overload. Flip in the next breaking
@@ -209,14 +211,14 @@ function allocate_output(
         perm_dest_codomain, perm_dest_domain,
         isconj1::Bool, a1, perm1_codomain, perm1_domain,
         isconj2::Bool, a2, perm2_codomain, perm2_domain,
-        α
+        α; kwargs...
     )
     return allocate_output(
         contractpermopscalealign,
         perm_dest_codomain, perm_dest_domain,
         conjop(isconj1), a1, perm1_codomain, perm1_domain,
         conjop(isconj2), a2, perm2_codomain, perm2_domain,
-        α
+        α; kwargs...
     )
 end
 # Deprecated keys, forwarding toward `contractpermopscalealign`. Remove in the next breaking release.
@@ -224,27 +226,27 @@ function allocate_output(
         ::typeof(contractpermopalign),
         perm_dest_codomain, perm_dest_domain,
         op1, a1, perm1_codomain, perm1_domain,
-        op2, a2, perm2_codomain, perm2_domain
+        op2, a2, perm2_codomain, perm2_domain; kwargs...
     )
     return allocate_output(
         contractpermconjscalealign,
         perm_dest_codomain, perm_dest_domain,
         isopconj(op1), a1, perm1_codomain, perm1_domain,
         isopconj(op2), a2, perm2_codomain, perm2_domain,
-        true
+        true; kwargs...
     )
 end
 function allocate_output(
         ::typeof(contractpermalign),
         perm_dest_codomain, perm_dest_domain,
         a1, perm1_codomain, perm1_domain,
-        a2, perm2_codomain, perm2_domain
+        a2, perm2_codomain, perm2_domain; kwargs...
     )
     return allocate_output(
         contractpermopalign,
         perm_dest_codomain, perm_dest_domain,
         identity, a1, perm1_codomain, perm1_domain,
-        identity, a2, perm2_codomain, perm2_domain
+        identity, a2, perm2_codomain, perm2_domain; kwargs...
     )
 end
 
@@ -252,4 +254,16 @@ end
 # arguments these take. `contractpermalign` still calls `allocate_output(contract, ...)` so that
 # downstream overloads of the old key are reached.
 output_axes(::typeof(contract), args...) = output_axes(contractpermalign, args...)
-allocate_output(::typeof(contract), args...) = allocate_output(contractpermalign, args...)
+function allocate_output(::typeof(contract), args...; kwargs...)
+    return allocate_output(contractpermalign, args...; kwargs...)
+end
+
+# The product of two matrices. A lazily transposed right factor is allocated like its parent,
+# which is passed on so that an allocator for the parent's type can serve it.
+function allocate_output(
+        ::typeof(*), m1::AbstractMatrix, m2::AbstractMatrix; allocator = DefaultAllocator()
+    )
+    T = Base.promote_op(matprod, eltype(m1), eltype(m2))
+    prototype = m2 isa Union{Adjoint, Transpose} ? parent(m2) : m2
+    return similar_map(allocator, prototype, T, (axes(m1, 1),), (axes(m2, 2),))
+end

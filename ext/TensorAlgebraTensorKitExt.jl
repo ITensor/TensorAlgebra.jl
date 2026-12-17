@@ -225,11 +225,11 @@ end
 # one, whose spaces are dualized under `isconj` as `tensoradd!` requires.
 function TensorAlgebra.allocate_output(
         ::typeof(TensorAlgebra.matricizeconj), isconj::Bool,
-        t::AbstractTensorMap, perm_codomain, perm_domain
+        t::AbstractTensorMap, perm_codomain, perm_domain; kwargs...
     )
     return TensorAlgebra.allocate_output(
         TensorAlgebra.permutedimsop, TensorAlgebra.conjop(isconj), t, perm_codomain,
-        perm_domain
+        perm_domain; kwargs...
     )
 end
 function TensorAlgebra.matricizeconj!(
@@ -287,7 +287,7 @@ function TensorAlgebra.contractpermopadd!(
         a_dest::AbstractTensorMap, perm_dest_codomain, perm_dest_domain,
         op1, a1::AbstractTensorMap, perm1_codomain, perm1_domain,
         op2, a2::AbstractTensorMap, perm2_codomain, perm2_domain,
-        α::Number, β::Number
+        α::Number, β::Number; allocator = TensorAlgebra.DefaultAllocator()
     )
     backend = TensorAlgebra.resolve_backend(
         TensorAlgebra.contract!, algorithm.backend, (a_dest, a1, a2)
@@ -307,7 +307,7 @@ function TensorAlgebra.contractpermopadd!(
         a1, Tuple.((perm1_codomain, perm1_domain)), TensorAlgebra.isopconj(op1),
         a2, Tuple.((perm2_codomain, perm2_domain)), TensorAlgebra.isopconj(op2),
         Tuple.((perm_dest_codomain, perm_dest_domain)),
-        α, β, backend, TO.DefaultAllocator()
+        α, β, backend, TensorAlgebra.to_tensoroperations_allocator(allocator)
     )
 end
 

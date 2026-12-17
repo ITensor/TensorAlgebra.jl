@@ -8,6 +8,11 @@ using LinearAlgebra: Diagonal
 function similar_map(a::Diagonal, ::Type{T}, axes_codomain, axes_domain) where {T}
     return similar_map(a.diag, T, axes_codomain, axes_domain)
 end
+function similar_map(
+        allocator, a::Diagonal, ::Type{T}, axes_codomain, axes_domain
+    ) where {T}
+    return similar_map(allocator, a.diag, T, axes_codomain, axes_domain)
+end
 
 # Write through the diagonal vector. A fill or broadcast into a `Diagonal` of a GPU vector visits
 # every entry of the full matrix, and GPUArrays' `fill!` kernel for it fails to compile on Julia 1.10
@@ -35,10 +40,11 @@ end
 # `src` since the axes alone do not encode that the result is square.
 function allocate_output(
         ::typeof(bipermutedimsconjscale), isconj::Bool, src::Diagonal, perm_codomain,
-        perm_domain, α
+        perm_domain, α; allocator = DefaultAllocator()
     )
     T = Base.promote_op(*, typeof(α), eltype(src))
-    return Diagonal(similar(src.diag, T))
+    allocator === DefaultAllocator() && return Diagonal(similar(src.diag, T))
+    return Diagonal(similar_map(allocator, src.diag, T, axes(src.diag), ()))
 end
 
 # The `{1,1}` matricization of a `Diagonal` is `a` itself, which keeps it a `Diagonal`
@@ -75,8 +81,13 @@ function unmatricize(
     return unmatricizeview(m, axes_codomain, axes_domain)
 end
 # `similar(::Diagonal, ...)` keeps the storage type only for one or two dimensions.
-function allocate_output(::typeof(unmatricize), m::Diagonal, axes_codomain, axes_domain)
-    return similar(m.diag, eltype(m), (axes_codomain..., conj.(axes_domain)...))
+function allocate_output(
+        ::typeof(unmatricize), m::Diagonal, axes_codomain, axes_domain;
+        allocator = DefaultAllocator()
+    )
+    allocator === DefaultAllocator() &&
+        return similar(m.diag, eltype(m), (axes_codomain..., conj.(axes_domain)...))
+    return similar_map(allocator, m.diag, eltype(m), axes_codomain, axes_domain)
 end
 # Any other split is not representable as a `Diagonal`. `similar(m, axes(m))` densifies while
 # keeping `m`'s array backend, where a plain `Array` would force the result onto the CPU.
@@ -91,7 +102,7 @@ function allocate_output(
         perm_dest_codomain::Tuple{Int}, perm_dest_domain::Tuple{Int},
         op1, a1::Diagonal, perm1_codomain, perm1_domain,
         op2, a2::Diagonal, perm2_codomain, perm2_domain,
-        α
+        α; allocator = DefaultAllocator()
     )
     axes_codomain_dest, _ = output_axes(
         contractpermconjalign,
@@ -100,5 +111,14 @@ function allocate_output(
         isopconj(op2), a2, perm2_codomain, perm2_domain
     )
     T = Base.promote_op(*, typeof(α), Base.promote_op(matprod, eltype(a1), eltype(a2)))
-    return Diagonal(zero!(similar(a1.diag, T, (only(axes_codomain_dest),))))
+    allocator === DefaultAllocator() &&
+        return Diagonal(zero!(similar(a1.diag, T, (only(axes_codomain_dest),))))
+    return Diagonal(zero!(similar_map(allocator, a1.diag, T, axes_codomain_dest, ())))
+end
+
+function allocate_output(
+        ::typeof(*), m1::Diagonal, m2::Diagonal; allocator = DefaultAllocator()
+    )
+    T = Base.promote_op(matprod, eltype(m1), eltype(m2))
+    return Diagonal(similar_map(allocator, m2.diag, T, axes(m2.diag), ()))
 end

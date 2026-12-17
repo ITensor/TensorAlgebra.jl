@@ -5,7 +5,7 @@ function contractpermopadd!(
         a_dest::AbstractArray, biperm_dest_codomain, biperm_dest_domain,
         op1, a1::AbstractArray, biperm1_codomain, biperm1_domain,
         op2, a2::AbstractArray, biperm2_codomain, biperm2_domain,
-        α::Number, β::Number
+        α::Number, β::Number; allocator = DefaultAllocator()
     )
     backend = resolve_backend(contract!, algorithm.backend, (a_dest, a1, a2))
     return contractpermconjadd_matricize!(
@@ -13,7 +13,7 @@ function contractpermopadd!(
         a_dest, biperm_dest_codomain, biperm_dest_domain,
         isopconj(op1), a1, biperm1_codomain, biperm1_domain,
         isopconj(op2), a2, biperm2_codomain, biperm2_domain,
-        α, β
+        α, β; allocator_kwargs(allocator)...
     )
 end
 
@@ -23,7 +23,7 @@ function contractpermconjadd_matricize!(
         a_dest, biperm_dest_codomain, biperm_dest_domain,
         isconj1::Bool, a1, biperm1_codomain, biperm1_domain,
         isconj2::Bool, a2, biperm2_codomain, biperm2_domain,
-        α::Number, β::Number
+        α::Number, β::Number; allocator = DefaultAllocator()
     )
     biperm_dest = (biperm_dest_codomain..., biperm_dest_domain...)
     TupleTools.isperm(biperm_dest) ||
@@ -43,22 +43,29 @@ function contractpermconjadd_matricize!(
         isconj2, a2, biperm2_codomain, biperm2_domain
     )
     # Released GradedArrays overloads of the matricize functions take no keywords, so pass `alg`
-    # only when one was chosen.
-    kwargs = permute_alg === DefaultAlgorithm() ? (;) : (; alg = permute_alg)
-    if swap
-        contractpermconjadd_layout!(
-            a_dest, invperm_domain, invperm_codomain,
-            isconj2, a2, biperm2_domain, contracted2,
-            isconj1, a1, contracted1, biperm1_codomain,
-            α, β; kwargs...
-        )
-    else
-        contractpermconjadd_layout!(
-            a_dest, invperm_codomain, invperm_domain,
-            isconj1, a1, biperm1_codomain, contracted1,
-            isconj2, a2, contracted2, biperm2_domain,
-            α, β; kwargs...
-        )
+    # and `allocator` only when one was chosen. The matricized copies and the product are
+    # temporaries, released once the product is written into `a_dest`.
+    kwargs = (;
+        (permute_alg === DefaultAlgorithm() ? (;) : (; alg = permute_alg))...,
+        allocator_kwargs(temporary_allocator(allocator))...,
+    )
+    checkpoint(allocator) do
+        if swap
+            contractpermconjadd_layout!(
+                a_dest, invperm_domain, invperm_codomain,
+                isconj2, a2, biperm2_domain, contracted2,
+                isconj1, a1, contracted1, biperm1_codomain,
+                α, β; kwargs...
+            )
+        else
+            contractpermconjadd_layout!(
+                a_dest, invperm_codomain, invperm_domain,
+                isconj1, a1, biperm1_codomain, contracted1,
+                isconj2, a2, contracted2, biperm2_domain,
+                α, β; kwargs...
+            )
+        end
+        return nothing
     end
     return a_dest
 end
@@ -147,7 +154,18 @@ end
 
 # `a_dest = β * a_dest + α * unmatricize(m1 * m2)`. The product is scattered into `a_dest` with `α`
 # and `β` folded in, so `a_dest` is never gathered.
-function unmatricizemuladd!(a_dest, m1, m2, perm_codomain, perm_domain, α, β; kwargs...)
-    unmatricizeadd!(a_dest, m1 * m2, perm_codomain, perm_domain, α, β; kwargs...)
+function unmatricizemuladd!(
+        a_dest, m1, m2, perm_codomain, perm_domain, α, β;
+        allocator = DefaultAllocator(), kwargs...
+    )
+    m = if allocator === DefaultAllocator()
+        m1 * m2
+    else
+        mul!(allocate_output(*, m1, m2; allocator), m1, m2)
+    end
+    unmatricizeadd!(
+        a_dest, m, perm_codomain, perm_domain, α, β; allocator_kwargs(allocator)...,
+        kwargs...
+    )
     return nothing
 end

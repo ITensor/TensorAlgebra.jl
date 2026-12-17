@@ -18,7 +18,9 @@ using Test: @test, @testset
             exports,
             [
                 :AbstractAlgorithm, :add!, :AddBroadcasted,
-                :addends, :allocate_output, :allocate_project, :arguments, :axes,
+                :addends, :allocate_output, :allocate_project, :allocator_checkpoint!,
+                :allocator_reset!, :checkpoint, :DefaultAllocator, :output_allocator,
+                :temporary_allocator, :arguments, :axes,
                 :bipartition, :bipermutedims,
                 :bipermutedims!, :bipermutedimsadd!, :bipermutedimsop, :bipermutedimsop!,
                 :bipermutedimsopadd,

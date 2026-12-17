@@ -259,7 +259,8 @@ end
 
 """
     bipermutedimsconjadd!(
-        dest, isconj::Bool, src, perm_codomain, perm_domain, α, β; alg = nothing, backend = nothing
+        dest, isconj::Bool, src, perm_codomain, perm_domain, α, β;
+        alg = nothing, backend = nothing, allocator = TensorAlgebra.DefaultAllocator()
     ) -> dest
     bipermutedimsconjadd!(
         alg, dest, isconj::Bool, src, perm_codomain, perm_domain, α, β
@@ -267,26 +268,29 @@ end
 
 [`bipermutedimsopadd!`](@ref) with `op = isconj ? conj : identity`, using the algorithm `alg`,
 selected by [`TensorAlgebra.select_algorithm`](@ref). Passing only `backend` uses the default
-algorithm with that backend. An array type overloads the second form for the algorithms it
-supports.
+algorithm with that backend. `allocator` is passed to the backend, for backends that allocate
+temporaries. An array type overloads the second form for the algorithms it supports.
 """
 function bipermutedimsconjadd!(
         dest, isconj::Bool, src, perm_codomain, perm_domain, α::Number, β::Number;
-        alg = nothing, backend = nothing
+        alg = nothing, backend = nothing, allocator = DefaultAllocator()
     )
     kwargs = isnothing(backend) ? (;) : (; backend)
     algorithm = select_algorithm(bipermutedimsconjadd!, alg, (dest, src); kwargs...)
     return bipermutedimsconjadd!(
-        algorithm, dest, isconj, src, perm_codomain, perm_domain, α, β
+        algorithm, dest, isconj, src, perm_codomain, perm_domain, α, β;
+        allocator_kwargs(allocator)...
     )
 end
 function bipermutedimsconjadd!(
         algorithm::DirectPermute,
-        dest, isconj::Bool, src, perm_codomain, perm_domain, α::Number, β::Number
+        dest, isconj::Bool, src, perm_codomain, perm_domain, α::Number, β::Number;
+        allocator = DefaultAllocator()
     )
     backend = resolve_backend(bipermutedimsconjadd!, algorithm.backend, (dest, src))
     return bipermutedimsconjadd_direct!(
-        backend, dest, isconj, src, perm_codomain, perm_domain, α, β
+        backend, dest, isconj, src, perm_codomain, perm_domain, α, β;
+        allocator_kwargs(allocator)...
     )
 end
 
@@ -297,7 +301,8 @@ function bipermutedimsconjadd_direct! end
 # the next breaking release.
 function bipermutedimsconjadd_direct!(
         ::NativeBackend,
-        dest, isconj::Bool, src, perm_codomain, perm_domain, α::Number, β::Number
+        dest, isconj::Bool, src, perm_codomain, perm_domain, α::Number, β::Number;
+        allocator = DefaultAllocator()
     )
     return bipermutedimsopadd!(dest, conjop(isconj), src, perm_codomain, perm_domain, α, β)
 end
