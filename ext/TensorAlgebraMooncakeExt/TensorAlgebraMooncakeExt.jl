@@ -5,12 +5,14 @@ using Mooncake: Mooncake, @is_primitive, @zero_derivative, CoDual, DefaultCtx, D
     zero_fcodual
 using TensorAlgebra: BiTuple, ConjArray, ConjBroadcasted, ContractAlgorithm, PermutedDims,
     PermutedDimsArray, _compose_op, _unwrap_permconj, allocate_output, bipartition, biperm,
-    bipermutedimsconjadd!, bipermutedimsconjadd_pullback!, bipermutedimsopadd!, check_input,
-    conjop, contract, contract!, contract_labels, contractpermalign, contractpermconjadd!,
-    contractpermconjadd_pullback!, contractpermconjscalealign, contractpermopadd!,
-    contractpermopalign, contractpermopscalealign, decode_contraction_labels,
-    default_algorithm, dot, encode_contraction_labels, labels_to_biperms, labels_to_perm,
-    scalar_cotangent, scale!, scaleadd!, select_algorithm
+    bipermutedimsconjadd!, bipermutedimsconjadd_pullback!,
+    bipermutedimsconjadd_pushforward!, bipermutedimsopadd!, check_input, conjop, contract,
+    contract!, contract_labels, contractpermalign, contractpermconjadd!,
+    contractpermconjadd_pullback!, contractpermconjadd_pushforward!,
+    contractpermconjscalealign, contractpermopadd!, contractpermopalign,
+    contractpermopscalealign, decode_contraction_labels, default_algorithm, dot,
+    encode_contraction_labels, labels_to_biperms, labels_to_perm, scale!, scale_pullback!,
+    scale_pushforward!, select_algorithm
 
 Mooncake.tangent_type(::Type{<:BiTuple}) = Mooncake.NoTangent
 Mooncake.tangent_type(::Type{<:ContractAlgorithm}) = Mooncake.NoTangent
@@ -117,6 +119,9 @@ for D in (:CoDual, :Dual)
     end
 end
 
+# The cotangent the pullbacks add the cotangent of a coefficient to, or `nothing` if it has none.
+initial_cotangent(x) = tangent_type(typeof(x)) == NoTangent ? nothing : zero(x)
+
 function Mooncake.rrule!!(
         f::CoDual{typeof(contractpermopadd!)}, args::Vararg{CoDual, 14}
     )
@@ -139,11 +144,15 @@ function Mooncake.rrule!!(
     function contractpermopadd!_pullback(Δ::NoRData)
         copy!(a_dest, a_dest_copy)
         isnothing(Δa_dest) && return NoPullback(f, args...)(Δ)
-        _, _, _, Δα, Δβ = contractpermconjadd_pullback!(
-            algorithm, Δa_dest, Δa1, Δa2, a_dest, perm_dest_codomain, perm_dest_domain,
+        Δargs = (
+            nothing, Δa_dest, nothing, nothing, nothing, Δa1, nothing, nothing,
+            nothing, Δa2, nothing, nothing, initial_cotangent(α), initial_cotangent(β),
+        )
+        Δα, Δβ = contractpermconjadd_pullback!(
+            Δargs, algorithm, a_dest, perm_dest_codomain, perm_dest_domain,
             isconj1, primal(a1′), perm1_codomain′, perm1_domain′,
             isconj2, primal(a2′), perm2_codomain′, perm2_domain′, α, β
-        )
+        )[13:14]
         return (
             ntuple(Returns(NoRData()), 13)...,
             something(Δα, NoRData()), something(Δβ, NoRData()),
@@ -163,9 +172,13 @@ function Mooncake.rrule!!(f::CoDual{typeof(bipermutedimsopadd!)}, args::Vararg{C
     function bipermutedimsopadd!_pullback(Δ::NoRData)
         copy!(dest, dest_copy)
         isnothing(Δdest) && return NoPullback(f, args...)(Δ)
-        _, _, Δα, Δβ = bipermutedimsconjadd_pullback!(
-            Δdest, Δsrc, dest, isconj, primal(src′), perm_codomain′, perm_domain′, α, β
+        Δargs = (
+            Δdest, nothing, Δsrc, nothing, nothing, initial_cotangent(α),
+            initial_cotangent(β),
         )
+        Δα, Δβ = bipermutedimsconjadd_pullback!(
+            Δargs, dest, isconj, primal(src′), perm_codomain′, perm_domain′, α, β
+        )[6:7]
         return (
             ntuple(Returns(NoRData()), 6)...,
             something(Δα, NoRData()), something(Δβ, NoRData()),
@@ -183,16 +196,8 @@ function Mooncake.rrule!!(
     )
 end
 
-# The forward rules apply the operation to the tangents, which is linear in each argument:
-# `d(β * C + α * A * B) = β * dC + dβ * C + dα * A * B + α * dA * B + α * A * dB`. The first term
-# scales `dC` by `β` and the rest add to it, so `dC` isn't scaled in a separate pass, and they all
-# read `C` before the primal call overwrites it. `add_dβ_term!` returns the coefficient of `dC`
-# for the next term.
-function add_dβ_term!(da_dest, a_dest, dβ, β)
-    dβ isa NoTangent && return β
-    scaleadd!(da_dest, a_dest, dβ, β)
-    return true
-end
+# The tangent of a coefficient, or `nothing` if it has none, as the pushforwards take it.
+scalar_tangent(x::Dual) = tangent(x) isa NoTangent ? nothing : tangent(x)
 
 function Mooncake.frule!!(::Dual{typeof(contractpermopadd!)}, args::Vararg{Dual, 14})
     algorithm, a_dest, perm_dest_codomain, perm_dest_domain,
@@ -204,22 +209,17 @@ function Mooncake.frule!!(::Dual{typeof(contractpermopadd!)}, args::Vararg{Dual,
             unwrap_permconj(op1, args[6], perm1_codomain, perm1_domain)
         isconj2, a2′, perm2_codomain′, perm2_domain′ =
             unwrap_permconj(op2, args[10], perm2_codomain, perm2_domain)
-        da1 = tangent_array(a1′)
-        da2 = tangent_array(a2′)
-        dα = tangent(args[13])
-        β′ = add_dβ_term!(da_dest, a_dest, tangent(args[14]), β)
-        for (x1, x2, γ) in (
-                (da1, primal(a2′), α), (primal(a1′), da2, α), (primal(a1′), primal(a2′), dα),
-            )
-            (isnothing(x1) || isnothing(x2) || γ isa NoTangent) && continue
-            contractpermconjadd!(
-                algorithm, da_dest, perm_dest_codomain, perm_dest_domain,
-                isconj1, x1, perm1_codomain′, perm1_domain′,
-                isconj2, x2, perm2_codomain′, perm2_domain′, γ, β′
-            )
-            β′ = true
-        end
-        β′ === true || scale!(da_dest, β)
+        Δargs = (
+            nothing, da_dest, nothing, nothing, nothing, tangent_array(a1′), nothing,
+            nothing,
+            nothing, tangent_array(a2′), nothing, nothing,
+            scalar_tangent(args[13]), scalar_tangent(args[14]),
+        )
+        contractpermconjadd_pushforward!(
+            Δargs, algorithm, a_dest, perm_dest_codomain, perm_dest_domain,
+            isconj1, primal(a1′), perm1_codomain′, perm1_domain′,
+            isconj2, primal(a2′), perm2_codomain′, perm2_domain′, α, β
+        )
     end
     contractpermopadd!(
         algorithm, a_dest, perm_dest_codomain, perm_dest_domain,
@@ -235,17 +235,13 @@ function Mooncake.frule!!(::Dual{typeof(bipermutedimsopadd!)}, args::Vararg{Dual
     if !isnothing(ddest)
         isconj, src′, perm_codomain′, perm_domain′ =
             unwrap_permconj(op, args[3], perm_codomain, perm_domain)
-        dsrc = tangent_array(src′)
-        # In an in-place update such as `a = β * a + α * a` the two tangents are the same array.
-        dsrc === ddest && (dsrc = copy(dsrc))
-        dα = tangent(args[6])
-        β′ = add_dβ_term!(ddest, dest, tangent(args[7]), β)
-        for (x, γ) in ((dsrc, α), (primal(src′), dα))
-            (isnothing(x) || γ isa NoTangent) && continue
-            bipermutedimsconjadd!(ddest, isconj, x, perm_codomain′, perm_domain′, γ, β′)
-            β′ = true
-        end
-        β′ === true || scale!(ddest, β)
+        Δargs = (
+            ddest, nothing, tangent_array(src′), nothing, nothing,
+            scalar_tangent(args[6]), scalar_tangent(args[7]),
+        )
+        bipermutedimsconjadd_pushforward!(
+            Δargs, dest, isconj, primal(src′), perm_codomain′, perm_domain′, α, β
+        )
     end
     bipermutedimsopadd!(dest, op, src, perm_codomain, perm_domain, α, β)
     return args[1]
@@ -271,8 +267,7 @@ function Mooncake.rrule!!(f::CoDual{typeof(scale!)}, a_da::CoDual, β_dβ::CoDua
     function scale!_pullback(Δ::NoRData)
         copy!(a, a_copy)
         isnothing(da) && return NoPullback(f, a_da, β_dβ)(Δ)
-        Δβ = scalar_cotangent(Returns(a), β, da)
-        scale!(da, conj(β))
+        _, Δβ = scale_pullback!((da, initial_cotangent(β)), a, β)
         return NoRData(), NoRData(), something(Δβ, NoRData())
     end
     return a_da, scale!_pullback
@@ -280,9 +275,7 @@ end
 function Mooncake.frule!!(::Dual{typeof(scale!)}, a_da::Dual, β_dβ::Dual{<:Number})
     a, β = primal(a_da), primal(β_dβ)
     da = tangent_array(a_da)
-    if !isnothing(da)
-        add_dβ_term!(da, a, tangent(β_dβ), β) === true || scale!(da, β)
-    end
+    scale_pushforward!((da, scalar_tangent(β_dβ)), a, β)
     scale!(a, β)
     return a_da
 end
