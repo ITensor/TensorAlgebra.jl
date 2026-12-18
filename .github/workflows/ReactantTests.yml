@@ -23,6 +23,7 @@ jobs:
   # have their own environment in `test/reactant`, outside the package workspace.
   reactant:
     name: "Reactant"
+    if: "${{ github.event.pull_request.draft != true }}"
     runs-on: "ubuntu-latest"
     timeout-minutes: 60
     env:
