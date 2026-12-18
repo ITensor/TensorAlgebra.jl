@@ -8,7 +8,7 @@ using TensorAlgebra: TensorAlgebra, BiTuple, ContractAlgorithm, DefaultContractA
     contract_labels, contractadd!, contractalign, contractpermadd!, contractpermalign,
     contractpermconjadd!, contractpermconjadd_pullback!, contractpermopadd!,
     contractpermopalign, default_algorithm, eigh_full, labels_to_biperms, left_polar,
-    qr_compact, select_algorithm, svd_compact
+    qr_compact, scale!, select_algorithm, svd_compact
 using TensorKit: DiagonalTensorMap, FermionParity, Vect, ℂ, ←, ⊗
 using TensorOperations: TensorOperations
 using Test: @test, @testset
@@ -128,8 +128,9 @@ end
 # Mooncake can't differentiate through `JLArray` (its tangent type is not an array), so these
 # tests use `Array` only. Each `test_rule` call compiles for its argument types, so the tests run
 # one complex element type and the real cases are covered by the tests that mix real and complex.
+# `mode = nothing` checks both forward and reverse mode.
 @testset "Mooncake rules (eltype=$elt)" for elt in (ComplexF64,)
-    mode = Mooncake.ReverseMode
+    mode = nothing
     rng = Random.default_rng()
     α = elt(0.7)
     β = elt(1.3)
@@ -182,6 +183,10 @@ end
             identity, a1, (1,), (2,), identity, a2, (1,), (2,), 1 // 2, β;
             mode, is_primitive = true
         )
+    end
+    @testset "scale! (β::$(typeof(β′)))" for β′ in (β, real(β), 2)
+        a = randn(rng, elt, 2, 3)
+        Mooncake.TestUtils.test_rule(rng, scale!, a, β′; mode, is_primitive = true)
     end
     @testset "bipermutedimsopadd!" begin
         src = randn(rng, elt, 2, 3, 4, 5)
@@ -272,6 +277,13 @@ end
         @test Δx ≈ conj((α + β) * w)
         @test Δα ≈ conj(sum(x .* w))
         @test Δβ ≈ conj(sum(x .* w))
+        dx = randn(rng, elt, 3, 3)
+        dα, dβ = randn(rng, elt, 2)
+        cache = Mooncake.prepare_derivative_cache(f, x, w, α, β)
+        _, df = Mooncake.value_and_derivative!!(
+            cache, (f, Mooncake.NoTangent()), (x, dx), (w, zero(w)), (α, dα), (β, dβ)
+        )
+        @test df ≈ real(sum(((α + β) * dx + (dα + dβ) * x) .* w))
     end
     @testset "bipermutedimsopadd! (Diagonal source)" begin
         src = Diagonal(randn(rng, elt, 3))
