@@ -258,9 +258,14 @@ end
         a2 = randn(rng, elt, 4, 5, 3, 2)
         a_dest = randn(rng, elt, 2, 5, 2)
         algorithm = CountingContract(Ref(0))
+        Δargs = (
+            nothing, randn(rng, elt, 2, 5, 2), nothing, nothing, nothing, zero(a1),
+            nothing,
+            nothing, nothing, zero(a2), nothing, nothing, nothing, nothing,
+        )
         contractpermconjadd_pullback!(
-            algorithm, randn(rng, elt, 2, 5, 2), zero(a1), zero(a2),
-            a_dest, (2, 3), (1,), true, a1, (1,), (3, 2), false, a2, (1, 3), (4, 2), α, β
+            Δargs, algorithm, a_dest, (2, 3), (1,),
+            true, a1, (1,), (3, 2), false, a2, (1, 3), (4, 2), α, β
         )
         @test algorithm.count[] == 2
     end

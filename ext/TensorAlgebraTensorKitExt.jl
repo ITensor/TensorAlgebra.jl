@@ -299,37 +299,35 @@ function cotangent_twisted(isconj::Bool, a::AbstractTensorMap, perm_contracted, 
     return twist(a, dims)
 end
 
+# The cotangents of `a1` and `a2`, positions 6 and 10 of `contractpermconjadd!`, each twist the
+# other factor.
 function TensorAlgebra.contractpermconjadd_pullback!(
-        algorithm::TensorAlgebra.ContractAlgorithm,
-        Δa_dest, Δa1, Δa2, a_dest::AbstractTensorMap, perm_dest_codomain, perm_dest_domain,
+        k::Val{6}, Δa1, Δa_dest, algorithm::TensorAlgebra.ContractAlgorithm,
+        a_dest, perm_dest_codomain, perm_dest_domain,
+        isconj1::Bool, a1::AbstractTensorMap, perm1_codomain, perm1_domain,
+        isconj2::Bool, a2::AbstractTensorMap, perm2_codomain, perm2_domain,
+        α::Number, β::Number
+    )
+    a2′ = cotangent_twisted(isconj2, a2, perm2_codomain, perm2_domain)
+    return @invoke TensorAlgebra.contractpermconjadd_pullback!(
+        k, Δa1, Δa_dest, algorithm, a_dest, perm_dest_codomain, perm_dest_domain,
+        isconj1, a1::Any, perm1_codomain, perm1_domain,
+        isconj2, a2′::Any, perm2_codomain, perm2_domain, α, β
+    )
+end
+function TensorAlgebra.contractpermconjadd_pullback!(
+        k::Val{10}, Δa2, Δa_dest, algorithm::TensorAlgebra.ContractAlgorithm,
+        a_dest, perm_dest_codomain, perm_dest_domain,
         isconj1::Bool, a1::AbstractTensorMap, perm1_codomain, perm1_domain,
         isconj2::Bool, a2::AbstractTensorMap, perm2_codomain, perm2_domain,
         α::Number, β::Number
     )
     a1′ = cotangent_twisted(isconj1, a1, perm1_domain, perm1_codomain)
-    a2′ = cotangent_twisted(isconj2, a2, perm2_codomain, perm2_domain)
-    TensorAlgebra.contractpermconjadd_pullback_a1!(
-        algorithm, Δa1, Δa_dest, a_dest, perm_dest_codomain, perm_dest_domain,
-        isconj1, a1′, perm1_codomain, perm1_domain,
-        isconj2, a2′, perm2_codomain, perm2_domain,
-        α
+    return @invoke TensorAlgebra.contractpermconjadd_pullback!(
+        k, Δa2, Δa_dest, algorithm, a_dest, perm_dest_codomain, perm_dest_domain,
+        isconj1, a1′::Any, perm1_codomain, perm1_domain,
+        isconj2, a2::Any, perm2_codomain, perm2_domain, α, β
     )
-    TensorAlgebra.contractpermconjadd_pullback_a2!(
-        algorithm, Δa2, Δa_dest, a_dest, perm_dest_codomain, perm_dest_domain,
-        isconj1, a1′, perm1_codomain, perm1_domain,
-        isconj2, a2′, perm2_codomain, perm2_domain,
-        α
-    )
-    Δα = TensorAlgebra.scalar_cotangent(α, Δa_dest) do
-        return TensorAlgebra.contractpermconjalign(
-            perm_dest_codomain, perm_dest_domain,
-            isconj1, a1, perm1_codomain, perm1_domain,
-            isconj2, a2, perm2_codomain, perm2_domain
-        )
-    end
-    Δβ = TensorAlgebra.scalar_cotangent(Returns(a_dest), β, Δa_dest)
-    TensorAlgebra.scale!(Δa_dest, conj(β))
-    return Δa_dest, Δa1, Δa2, Δα, Δβ
 end
 
 # ==================================  linear-combination broadcast  =========================
