@@ -1,4 +1,5 @@
 using LinearAlgebra: Diagonal, diag
+using MatrixAlgebraKit: truncrank
 using Mooncake: Mooncake
 using Random: Random
 using StableRNGs: StableRNG
@@ -7,8 +8,9 @@ using TensorAlgebra: TensorAlgebra, BiTuple, ContractAlgorithm, DefaultContractA
     bipermutedimsconjadd!, bipermutedimsopadd!, check_input, conjed, contract, contract!,
     contract_labels, contractadd!, contractalign, contractpermadd!, contractpermalign,
     contractpermconjadd!, contractpermconjadd_pullback!, contractpermopadd!,
-    contractpermopalign, default_algorithm, eigh_full, labels_to_biperms, left_polar,
-    qr_compact, scale!, select_algorithm, svd_compact
+    contractpermopalign, default_algorithm, eig_trunc, eigh_full, eigh_trunc,
+    labels_to_biperms, left_polar, qr_compact, scale!, select_algorithm, svd_compact,
+    svd_trunc
 using TensorKit: DiagonalTensorMap, FermionParity, Vect, ℂ, ←, ⊗
 using TensorOperations: TensorOperations
 using Test: @test, @testset
@@ -417,6 +419,48 @@ end
             return sum(diag(d) .^ 3) + real(sum(w .* vdvᴴ))
         end
         Mooncake.TestUtils.test_rule(rng, eigh_loss, b, w; mode, is_primitive = false)
+    end
+    # The truncation drops part of a nondegenerate spectrum. The losses only depend on the kept
+    # spectrum and the reconstruction from the kept factors.
+    @testset "truncated factorizations" begin
+        rng = StableRNG(123)
+        labels_a = (:a, :b, :c, :d)
+        labels_codomain = (:c, :a)
+        labels_domain = (:d, :b)
+        a = randn(rng, elt, 2, 3, 4, 2)
+        w = randn(rng, elt, size(a))
+        function svd_trunc_loss(a, w)
+            u, s, vᴴ, _ = svd_trunc(
+                a, labels_a, labels_codomain, labels_domain; trunc = truncrank(4)
+            )
+            us = contractalign((:c, :a, :r′), u, (:c, :a, :r), Matrix(s), (:r, :r′))
+            usvᴴ = contractalign(labels_a, us, (:c, :a, :r′), vᴴ, (:r′, :d, :b))
+            return sum(diag(s) .^ 3) + real(sum(w .* usvᴴ))
+        end
+        Mooncake.TestUtils.test_rule(rng, svd_trunc_loss, a, w; mode, is_primitive = false)
+
+        b = randn(rng, elt, 2, 3, 2, 3)
+        w = randn(rng, elt, 2, 3, 2, 3)
+        function eigh_trunc_loss(b, w)
+            h = b .+ conj.(TensorAlgebra.permutedims(b, (3, 4, 1, 2)))
+            d, v = eigh_trunc(h, (1, 2), (3, 4); trunc = truncrank(3))
+            vd = contractalign((:a, :b, :r′), v, (:a, :b, :r), Matrix(d), (:r, :r′))
+            vdvᴴ = contractalign(
+                (:a, :b, :a′, :b′), vd, (:a, :b, :r′), conj(v), (:a′, :b′, :r′)
+            )
+            return sum(diag(d) .^ 3) + real(sum(w .* vdvᴴ))
+        end
+        Mooncake.TestUtils.test_rule(
+            rng, eigh_trunc_loss, b, w; mode, is_primitive = false
+        )
+
+        # Only the eigenvalues: the eigenvectors of a non-normal matrix have a gauge freedom in
+        # their norm as well as their phase.
+        function eig_trunc_loss(b)
+            d, _ = eig_trunc(b, (1, 2), (3, 4); trunc = truncrank(3))
+            return real(sum(diag(d) .^ 3))
+        end
+        Mooncake.TestUtils.test_rule(rng, eig_trunc_loss, b; mode, is_primitive = false)
     end
 end
 
