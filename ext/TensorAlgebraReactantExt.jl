@@ -15,24 +15,11 @@ function traced_input(::Type{T}, op, a) where {T}
     return isopconj(op) ? conj.(a′) : a′
 end
 
-# `α` and `β` may be traced numbers, whose value isn't known while tracing.
-isknownzero(x) = !(x isa TracedRNumber) && iszero(x)
-isknownone(x) = !(x isa TracedRNumber) && isone(x)
-
-# `dest .= β .* dest .+ α .* x`. A known zero `α` or `β` skips reading `x` or `dest`, so `NaN` or
-# `Inf` entries in them don't leak into the result, as in the generic kernels.
+# `dest .= β .* dest .+ α .* x`. A zero `β` skips reading `dest`, so `NaN` entries in it don't
+# leak into the result: the compiler can't drop `0 * dest` itself, since `0 * NaN` is `NaN`. A
+# traced `β` has no value while tracing, so it always reads `dest`.
 function scaleadd!(dest, x, α, β)
-    if isknownzero(α)
-        if isknownzero(β)
-            dest .= zero(eltype(dest))
-        elseif !isknownone(β)
-            dest .= β .* dest
-        end
-    elseif isknownzero(β)
-        dest .= isknownone(α) ? x : α .* x
-    else
-        dest .= β .* dest .+ α .* x
-    end
+    dest .= !(β isa TracedRNumber) && iszero(β) ? α .* x : β .* dest .+ α .* x
     return dest
 end
 
