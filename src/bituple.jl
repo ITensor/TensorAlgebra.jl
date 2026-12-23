@@ -74,7 +74,7 @@ is, whether `(perm_codomain..., perm_domain...)` is `(1, 2, ..., n)`.
 function isidentitybiperm(perm_codomain, perm_domain)
     n = length(perm_codomain)
     return isidentityperm(perm_codomain) &&
-        all(i -> perm_domain[i] == n + i, eachindex(perm_domain))
+        all(((k, p),) -> p == n + k, enumerate(perm_domain))
 end
 
 """
@@ -83,7 +83,7 @@ end
 Whether the permutation `perm` is the identity, that is, whether `perm` is `(1, 2, ..., n)`.
 `perm` can be a `Tuple` or an `AbstractVector`.
 """
-isidentityperm(perm) = all(i -> perm[i] == i, eachindex(perm))
+isidentityperm(perm) = all(((k, p),) -> p == k, enumerate(perm))
 
 # The identity bipermutation of `K` dimensions with the first `K_codomain` in the codomain. Both
 # are `Val`s so the result is inferrable.

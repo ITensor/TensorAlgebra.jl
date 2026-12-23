@@ -1,3 +1,4 @@
+using OffsetArrays: OffsetVector
 using TensorAlgebra:
     BiTuple, bipartition, biperm, isidentitybiperm, isidentityperm, tuple_indexin
 using Test: @test, @test_throws, @testset
@@ -79,4 +80,8 @@ end
     @test !isidentitybiperm([1], [3, 2])
     @test isidentitybiperm((), (1, 2))
     @test @constinferred isidentitybiperm((1, 2), (3,))
+    # Positions count from 1, whatever the indices of `perm`.
+    @test isidentityperm(OffsetVector([1, 2], 0:1))
+    @test !isidentityperm(OffsetVector([0, 1], 0:1))
+    @test isidentitybiperm(OffsetVector([1], 5:5), OffsetVector([2, 3], -1:0))
 end
