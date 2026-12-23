@@ -75,4 +75,8 @@ end
     @test !isidentityperm([1, 3, 2])
     @test isidentitybiperm((1,), (2, 3))
     @test !isidentitybiperm((2,), (1,))
+    @test isidentitybiperm([1, 2], [3])
+    @test !isidentitybiperm([1], [3, 2])
+    @test isidentitybiperm((), (1, 2))
+    @test @constinferred isidentitybiperm((1, 2), (3,))
 end

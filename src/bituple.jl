@@ -72,7 +72,9 @@ Whether the bipartitioned permutation `(perm_codomain, perm_domain)` is the iden
 is, whether `(perm_codomain..., perm_domain...)` is `(1, 2, ..., n)`.
 """
 function isidentitybiperm(perm_codomain, perm_domain)
-    return isidentityperm((perm_codomain..., perm_domain...))
+    n = length(perm_codomain)
+    return isidentityperm(perm_codomain) &&
+        all(i -> perm_domain[i] == n + i, eachindex(perm_domain))
 end
 
 """
