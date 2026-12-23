@@ -72,9 +72,18 @@ Whether the bipartitioned permutation `(perm_codomain, perm_domain)` is the iden
 is, whether `(perm_codomain..., perm_domain...)` is `(1, 2, ..., n)`.
 """
 function isidentitybiperm(perm_codomain, perm_domain)
-    perm = (perm_codomain..., perm_domain...)
-    return perm == ntuple(identity, length(perm))
+    n = length(perm_codomain)
+    return isidentityperm(perm_codomain) &&
+        all(((k, p),) -> p == n + k, enumerate(perm_domain))
 end
+
+"""
+    isidentityperm(perm) -> Bool
+
+Whether the permutation `perm` is the identity, that is, whether `perm` is `(1, 2, ..., n)`.
+`perm` can be a `Tuple` or an `AbstractVector`.
+"""
+isidentityperm(perm) = all(((k, p),) -> p == k, enumerate(perm))
 
 # The identity bipermutation of `K` dimensions with the first `K_codomain` in the codomain. Both
 # are `Val`s so the result is inferrable.
