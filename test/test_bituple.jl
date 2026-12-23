@@ -1,4 +1,5 @@
-using TensorAlgebra: BiTuple, bipartition, biperm, tuple_indexin
+using TensorAlgebra:
+    BiTuple, bipartition, biperm, isidentitybiperm, isidentityperm, tuple_indexin
 using Test: @test, @test_throws, @testset
 using TestExtras: @constinferred
 
@@ -65,4 +66,13 @@ end
     # `bipartition` splits a collection by a biperm or by two index groups.
     @test bipartition((10, 20, 30, 40), BiTuple((1,), (2, 3, 4))) == ((10,), (20, 30, 40))
     @test bipartition((10, 20, 30, 40), (1,), (2, 3, 4)) == ((10,), (20, 30, 40))
+
+    # `isidentityperm` accepts tuples and vectors.
+    @test @constinferred isidentityperm((1, 2, 3))
+    @test !isidentityperm((2, 1))
+    @test isidentityperm(())
+    @test isidentityperm([1, 2])
+    @test !isidentityperm([1, 3, 2])
+    @test isidentitybiperm((1,), (2, 3))
+    @test !isidentitybiperm((2,), (1,))
 end
